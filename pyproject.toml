@@ -2,18 +2,26 @@
 name = "crop-genomic-selection"
 version = "0.1.0"
 requires-python = "==3.11.*"
+# Base dependencies are only what every verified path needs. GBLUP evaluation
+# and offline prediction install with `--extra gblup` alone; ResNet (and the
+# legacy GNN, whose model module imports torch-geometric) needs `--extra resnet`,
+# and W&B logging (`--wandb-mode offline/online`) needs `--extra wandb`.
 dependencies = [
     "numpy==1.26.4",
     "pandas==3.0.3",
     "scikit-learn==1.8.0",
-    "torch==2.2.1",
-    "torch-geometric==2.7.0",
-    "wandb==0.27.0",
 ]
 
 [project.optional-dependencies]
 gblup = [
     "scipy>=1.17.1",
+]
+resnet = [
+    "torch==2.2.1",
+    "torch-geometric==2.7.0",
+]
+wandb = [
+    "wandb==0.27.0",
 ]
 
 [tool.uv.sources]

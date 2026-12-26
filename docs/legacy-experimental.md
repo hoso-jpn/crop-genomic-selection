@@ -4,10 +4,10 @@
 
 ```bash
 # 既定（何もせず終了し、検証済みコマンドと既知の問題を表示）
-uv run --frozen --extra gblup python main.py
+uv run --frozen --extra gblup --extra resnet python main.py
 
 # legacy利用を承知したうえで実行する場合
-uv run --frozen --extra gblup python main.py --allow-legacy
+uv run --frozen --extra gblup --extra resnet python main.py --allow-legacy
 ```
 
 - `--allow-legacy`はコマンドライン引数です。Docker Composeの`--profile legacy`指定や、W&B sweep agentの起動だけではこの確認を満たしません。Composeでlegacyを実行する場合は`docker compose --profile legacy run --rm train python3 main.py --allow-legacy`のようにコマンドを明示的に上書きし、sweepの場合は`sweep_config.yaml`の`command`へ自分で追記します。

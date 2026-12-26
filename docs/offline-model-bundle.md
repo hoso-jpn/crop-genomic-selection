@@ -32,7 +32,7 @@ rollback. `none_initial` explicitly means no earlier bundle exists.
 ## 2. Refit the full training set
 
 ```bash
-uv run --frozen python gs_model_bundle.py fit-final \
+uv run --frozen --extra gblup --extra resnet python gs_model_bundle.py fit-final \
   --dataset dataset.json --evaluation evaluation-001 \
   --scope scope.json --prediction-qc prediction-qc.json --output-dir model-001
 ```
@@ -106,8 +106,11 @@ and declared species/assembly must match the bundle. Create `context.json`:
 }
 ```
 
+Prediction needs only the `gblup` extra (no torch, torch-geometric or wandb);
+fit-final imports the evaluation code and therefore also needs `--extra resnet`.
+
 ```bash
-uv run --frozen python gs_model_bundle.py predict \
+uv run --frozen --extra gblup python gs_model_bundle.py predict \
   --bundle model-001 --panel-dir next-panel --context context.json \
   --output predictions-001.csv
 ```
