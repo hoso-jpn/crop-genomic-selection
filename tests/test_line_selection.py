@@ -217,6 +217,9 @@ def test_line_evaluation_bundle_and_outer_test_values_do_not_leak(individual_dat
         context=context,
     )
     assert set(predictions.prediction_target) == {"within_trial_raw_line_mean"}
+    receipt_processing = predictions.attrs["delivery_metadata"]["phenotype_processing"]
+    assert "lineage" not in receipt_processing
+    assert receipt_processing["trial"] == dataset.phenotype_processing["trial"]
     with pytest.raises(ValueError, match="target trial"):
         gs_model_bundle.predict(
             output.parent / "line-model",

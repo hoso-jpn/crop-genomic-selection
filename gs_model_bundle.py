@@ -479,7 +479,10 @@ def predict(
         "context": context,
         "model_card": card,
         "prediction_qc": metadata.get("prediction_qc"),
-        "phenotype_processing": metadata.get("phenotype_processing"),
+        # Training lineage (sample/observation IDs) stays inside the protected bundle.
+        "phenotype_processing": None
+        if processing is None
+        else {k: v for k, v in processing.items() if k != "lineage"},
         "counts": {
             "samples": len(result),
             "available": int((~withheld).sum()),
