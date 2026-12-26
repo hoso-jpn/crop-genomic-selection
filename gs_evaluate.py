@@ -288,6 +288,9 @@ def _evaluate(dataset, plan, output_dir: Path):
                 "manifest": dataset.manifest,
                 "excluded_samples_no_phenotype": list(dataset.excluded_samples),
                 "excluded_missing_observations": list(dataset.excluded_observations),
+                # Every nan is missing to both models; masked calls (panel
+                # schema 3) are only kept distinguishable here.
+                "panel_missingness": dataset.panel.missingness.to_record(),
                 "git_commit": run_manifest.git_commit_sha(Path(__file__).parent),
                 "source_file_checksums": source_checksums,
                 "versions": run_manifest.library_versions(
