@@ -7,7 +7,7 @@ CPU側のsynthetic検証（3 family、ResNet 2 seeds、各1 epoch）は動作確
 
 ## canonicalなデータ源
 
-入力は`soynam_cran.py`が生成するCRAN SoyNAM 1.6.2由来のcanonical datasetです（生成手順はREADME、出典と基準hashは[data-provenance.md](data-provenance.md)）。
+入力は`soynam_cran.py`が生成するCRAN SoyNAM 1.6.2由来のcanonical datasetです（生成手順は[soynam-canonical-dataset.md](soynam-canonical-dataset.md)、出典と基準hashは[data-provenance.md](data-provenance.md)）。
 
 | 項目 | 値 |
 |---|---|
