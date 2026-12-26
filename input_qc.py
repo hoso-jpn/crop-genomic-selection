@@ -34,6 +34,37 @@ def add_arguments(parser: argparse.ArgumentParser, *, marker_default: float) -> 
     )
 
 
+MARKER_QC_MODES = ("legacy", "controlled")
+
+
+def add_marker_qc_arguments(
+    parser: argparse.ArgumentParser, *, maf_default: float
+) -> None:
+    """Select per-model (legacy) or shared (controlled) training-only marker QC.
+
+    ``controlled`` applies ``controlled_qc.marker_mask`` with the same
+    observed-rate (>=), MAF (>=) and variance rules in every model, so two
+    baselines given the same thresholds admit the same markers per fold.
+    """
+    parser.add_argument(
+        "--marker-qc",
+        choices=MARKER_QC_MODES,
+        default="legacy",
+        help=(
+            "legacy: this model's original marker filter (default); controlled: "
+            "the shared filter used by every baseline (observed rate >= "
+            "--min-marker-observed-rate, MAF >= --maf-threshold, variance > 1e-6)"
+        ),
+    )
+    parser.add_argument(
+        "--maf-threshold",
+        type=fraction,
+        default=maf_default,
+        help=f"minimum minor-allele frequency fitted on each training fold "
+        f"(default: {maf_default})",
+    )
+
+
 @dataclass(frozen=True)
 class InputQc:
     dataset: SoynamDataset

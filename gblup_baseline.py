@@ -410,6 +410,8 @@ def save_run_artifacts(
     wandb_mode: str = DEFAULT_WANDB_MODE,
     command_arguments: Sequence[str] | None = None,
     min_observed_rate: float = MIN_OBSERVED_RATE,
+    maf_threshold: float = MAF_THRESHOLD,
+    qc_mode: str = "legacy",
     qc: input_qc.InputQc | None = None,
     split_plan: dict[str, Any] | None = None,
     measurements: dict[str, Any] | None = None,
@@ -440,8 +442,9 @@ def save_run_artifacts(
         "schema_version": run_manifest.SCHEMA_VERSION,
         "model": "gblup",
         "config": {
+            "qc_mode": qc_mode,
             "min_observed_rate": min_observed_rate,
-            "maf_threshold": MAF_THRESHOLD,
+            "maf_threshold": maf_threshold,
             "imputation": "training_mean",
             "relationship": "VanRaden-1",
             "total_marker_count": int(dataset.genotypes.shape[1]),
@@ -474,8 +477,9 @@ def save_run_artifacts(
             ["numpy", "pandas", "scikit-learn", "scipy"]
         ),
         "hyperparameters": {
+            "qc_mode": qc_mode,
             "min_observed_rate": min_observed_rate,
-            "maf_threshold": MAF_THRESHOLD,
+            "maf_threshold": maf_threshold,
             "relationship": "VanRaden-1",
             "expected_family_count": int(expected_family_count),
         },
@@ -549,11 +553,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     external_logging.add_wandb_mode_argument(parser)
     input_qc.add_arguments(parser, marker_default=MIN_OBSERVED_RATE)
+    input_qc.add_marker_qc_arguments(parser, maf_default=MAF_THRESHOLD)
     args = parser.parse_args(argv)
-    if not 0 < args.min_marker_observed_rate < 1:
+    if args.marker_qc == "legacy" and not 0 < args.min_marker_observed_rate < 1:
         parser.error(
             "GBLUP --min-marker-observed-rate must be in (0, 1); its filter is strict >"
         )
+    if args.marker_qc == "controlled" and not 0 < args.min_marker_observed_rate <= 1:
+        parser.error("--min-marker-observed-rate must be in (0, 1]")
+    if not args.maf_threshold < 0.5:
+        parser.error("--maf-threshold must be in [0, 0.5)")
     if args.expected_families < MIN_EXPECTED_FAMILY_COUNT:
         parser.error(
             "--expected-families must be at least "
@@ -618,8 +627,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             "sample_count": dataset.phenotypes.size,
             "marker_count": dataset.genotypes.shape[1],
             "family_count": expected_folds,
+            "qc_mode": args.marker_qc,
             "min_observed_rate": args.min_marker_observed_rate,
-            "maf_threshold": MAF_THRESHOLD,
+            "maf_threshold": args.maf_threshold,
             "relationship": "VanRaden-1",
             "phenotype_scale": "raw-kg-per-ha",
         },
@@ -647,6 +657,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             dataset.genotypes,
             dataset.phenotypes,
             min_observed_rate=args.min_marker_observed_rate,
+            maf_threshold=args.maf_threshold,
+            qc_mode=args.marker_qc,
         )
         oof_predictions[test_indices] = predictions
         correlation = compute_pearson_correlation(
@@ -725,6 +737,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         wandb_mode=args.wandb_mode,
         command_arguments=command_arguments,
         min_observed_rate=args.min_marker_observed_rate,
+        maf_threshold=args.maf_threshold,
+        qc_mode=args.marker_qc,
         qc=qc,
         split_plan=split_plan,
         measurements=measurement.finish(),

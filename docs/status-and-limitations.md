@@ -32,7 +32,7 @@
 - Docker Composeの`gblup`・`resnet`サービスは実データを用いた手動実行経路であり、CIでは実行していません。
 - GPUでの本実験、精度比較、統計的不確実性の評価は2026-09-18に実施しました（Issue #6・[実測レポート](experiments/issue-6-soynam-1.6.2.md)）。CRAN canonical dataset（5,142 sample / 39 family / 4,312 marker）の上で、GBLUPとResNet 3 seedを共通LOFO 39 foldで実行しています。**事前定義した1候補の設定による単一実験であり、ハイパーパラメータ探索や独立な反復実験は行っていません。**
 - canonical datasetの表現型は、全familyの全環境を1つの混合モデルで解いた調整値です。held-out familyの観測も分散成分と環境効果の推定に寄与するため、**完全に独立した外部検証や未知環境への予測とは解釈できません**。
-- GBLUPとResNetはmarker QCの条件が異なるため（観測率 `> 0.1` 対 `>= 0.9`、MAF 0.05対0.01）、**モデル構造だけの比較にはなりません**。
+- 2026-09-18の本実験では、GBLUPとResNetはmarker QCの条件が異なるため（観測率 `> 0.1` 対 `>= 0.9`、MAF 0.05対0.01）、**モデル構造だけの比較にはなりません**。両モデルを同じmarker QCで比べる`compare_baselines.py plan --marker-qc controlled`は実装済み（Issue #49、syntheticで動作確認のみ）ですが、**実データでの同一QC条件の再測定はまだ行っていません**。どちらのモデルを主に使うかの判断は、その再測定の結果を待ちます。PCA・標準化・kernel・正則化・epoch選択の差は共通QCでも残ります。
 - `data/`に残る16 familyのファイルは、出典が未確認のlegacy local datasetです。canonical datasetとは別物として扱い、混在させないでください。
 - CUDA実行環境（`Dockerfile.cuda` / `cuda/uv.lock` / `--profile gpu`）は対象GPU（RTX 5090）に合わせて選定済みで、CPU側で導入・テスト・sm_120対応を確認し、2026-09-15に対象GPU実機でイメージbuildとsynthetic GPU smokeが成功しました。実データのGPU実行は2026-09-18に完走しています。CIにGPU runnerは無く、CIの成功はGPU経路の検証にはなりません（[gpu-verification.md](gpu-verification.md)）。
 - GPU実行の数値はCPU実行と完全には一致しません（cuDNNのアルゴリズム選択等）。比較時は同一splitと同一尺度を使い、この差を制約として明記してください。

@@ -191,3 +191,51 @@ def test_plan_rejects_a_data_directory_with_two_manifests(tmp_path):
 
     with pytest.raises(ValueError, match="multiple canonical dataset manifests"):
         comparison.plan_experiment(args)
+
+
+def test_shared_marker_qc_runs_both_clis_with_identical_fold_masks(tmp_path):
+    """#49: one declared filter for both models, audited per fold."""
+    args = arguments(tmp_path)
+    args.marker_qc = "controlled"
+    args.common_marker_rate = 0.9
+    args.common_maf = 0.05
+    config = comparison.plan_experiment(args)
+    assert config["marker_qc"]["mode"] == "controlled"
+    assert config["gblup_marker_rate"] == config["resnet_marker_rate"] == 0.9
+    assert config["gblup_maf_threshold"] == config["resnet_maf_threshold"] == 0.05
+    assert config["resnet_search_space"]["qc_mode"] == ["controlled"]
+    report = comparison.run_experiment(args.experiment_dir, args.data_dir)
+    assert report["status"] == "complete"
+    assert "share the training-only marker QC" in report["limitations"][1]
+    assert (
+        "Marker QC: **shared**" in (args.experiment_dir / "comparison.md").read_text()
+    )
+    for name in ("gblup", "resnet-seed-42"):
+        bundle = next((args.experiment_dir / "runs" / name / "artifacts").iterdir())
+        hyper = json.loads((bundle / "metadata.json").read_text())["hyperparameters"]
+        assert hyper["qc_mode"] == "controlled"
+        assert hyper["min_observed_rate"] == 0.9
+        assert hyper["maf_threshold"] == 0.05
+
+    bundle = next(
+        (args.experiment_dir / "runs" / "resnet-seed-43" / "artifacts").iterdir()
+    )
+    arrays_path = bundle / "preprocessing_arrays.npz"
+    with np.load(arrays_path) as stored:
+        arrays = {key: stored[key] for key in stored.files}
+    arrays["fold_000_final_marker_mask"] = ~arrays["fold_000_final_marker_mask"]
+    np.savez_compressed(arrays_path, **arrays)
+    with pytest.raises(ValueError, match="masks differ"):
+        comparison.report_experiment(args.experiment_dir, args.data_dir)
+
+
+def test_legacy_plan_records_each_models_own_marker_qc(tmp_path):
+    args = arguments(tmp_path)
+    config = comparison.plan_experiment(args)
+    assert config["marker_qc"] == {"mode": "legacy"}
+    assert (config["gblup_marker_rate"], config["resnet_marker_rate"]) == (0.1, 0.9)
+    assert (config["gblup_maf_threshold"], config["resnet_maf_threshold"]) == (
+        0.05,
+        0.01,
+    )
+    assert config["resnet_search_space"]["qc_mode"] == ["legacy"]

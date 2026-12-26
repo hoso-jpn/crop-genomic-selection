@@ -63,6 +63,8 @@ uv run --frozen --extra gblup --extra resnet \
 
 主なCLI引数は`--device`、`--seed`、`--max-epochs`、`--patience`、`--batch-size`、`--pca-components`です。
 
+両baselineとも、`--marker-qc`（`legacy`＝既定、各モデル固有のmarker filter / `controlled`＝両モデル共通のfilter）、`--min-marker-observed-rate`、`--maf-threshold`（既定はGBLUP 0.05、ResNet 0.01）でmarker QCを指定できます。指定値は`metadata.json`の`hyperparameters`（`qc_mode`・`min_observed_rate`・`maf_threshold`）に記録されます。
+
 短時間の配線確認例:
 
 ```bash

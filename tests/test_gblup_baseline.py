@@ -422,5 +422,46 @@ class GblupRunSettingsMetadataTest(unittest.TestCase):
         self.assertEqual(metadata["command"]["arguments"], ["--data-dir", "input"])
 
 
+class MarkerQcArgumentTests(unittest.TestCase):
+    """#49: the shared filter is selectable without changing the defaults."""
+
+    def test_defaults_keep_the_original_gblup_filter(self) -> None:
+        args = gblup.parse_args([])
+        self.assertEqual(args.marker_qc, "legacy")
+        self.assertEqual(args.min_marker_observed_rate, gblup.MIN_OBSERVED_RATE)
+        self.assertEqual(args.maf_threshold, gblup.MAF_THRESHOLD)
+
+    def test_controlled_accepts_the_inclusive_upper_rate(self) -> None:
+        args = gblup.parse_args(
+            ["--marker-qc", "controlled", "--min-marker-observed-rate", "1"]
+        )
+        self.assertEqual(args.marker_qc, "controlled")
+        self.assertEqual(args.min_marker_observed_rate, 1.0)
+
+    def test_legacy_rejects_a_rate_its_strict_filter_cannot_use(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            gblup.parse_args(["--min-marker-observed-rate", "1"])
+
+    def test_maf_threshold_must_be_below_one_half(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            gblup.parse_args(["--marker-qc", "controlled", "--maf-threshold", "0.5"])
+
+    def test_controlled_fold_masks_match_the_shared_filter(self) -> None:
+        rng = np.random.default_rng(49)
+        genotypes = rng.integers(-1, 2, (30, 12)).astype(float)
+        genotypes[rng.random(genotypes.shape) < 0.2] = np.nan
+        relationships = gblup.prepare_fold_relationships(
+            genotypes[:20],
+            genotypes[20:],
+            qc_mode="controlled",
+            min_observed_rate=0.8,
+            maf_threshold=0.05,
+        )
+        expected = gblup.controlled_qc.marker_mask(
+            genotypes[:20], min_observed_rate=0.8, maf_threshold=0.05
+        )
+        np.testing.assert_array_equal(relationships.retained_markers, expected)
+
+
 if __name__ == "__main__":
     unittest.main()
