@@ -1,6 +1,6 @@
-"""Loader for adzuki-snp-pipeline's Genomic Selection (GS) panel output.
+"""Loader for crop-variant-pipeline's Genomic Selection (GS) panel output.
 
-The producer (`hoso-jpn/adzuki-snp-pipeline`, `docs/gs_panel_data_contract.md`)
+The producer (`hoso-jpn/crop-variant-pipeline`, `docs/gs_panel_data_contract.md`)
 writes four files per cohort:
 
 ```text

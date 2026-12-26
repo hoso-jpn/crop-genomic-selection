@@ -1,8 +1,8 @@
-"""Tests for the adzuki-snp-pipeline GS panel loader.
+"""Tests for the crop-variant-pipeline GS panel loader.
 
 Every fixture here is synthetic and written by the test itself, in the
 exact file layout documented by the producer's data contract
-(`hoso-jpn/adzuki-snp-pipeline`, `docs/gs_panel_data_contract.md`). No
+(`hoso-jpn/crop-variant-pipeline`, `docs/gs_panel_data_contract.md`). No
 real cohort data is used or distributed.
 """
 

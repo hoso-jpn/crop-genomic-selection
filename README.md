@@ -1,10 +1,19 @@
-# Genomic-Prediction-ResNet-Hybrid
+# crop-genomic-selection
 
-[![CI](https://github.com/hoso-jpn/genomic-prediction-resnet-hybrid/actions/workflows/ci.yml/badge.svg)](https://github.com/hoso-jpn/genomic-prediction-resnet-hybrid/actions/workflows/ci.yml)
+[![CI](https://github.com/hoso-jpn/crop-genomic-selection/actions/workflows/ci.yml/badge.svg)](https://github.com/hoso-jpn/crop-genomic-selection/actions/workflows/ci.yml)
 
-SoyNAM（Soybean Nested Association Mapping）の遺伝型データから収量を予測し、未知の家系への外挿性能を評価する研究用リポジトリです。
+二倍体作物のgenomic selection（GS）について、実施可能性の評価とオフライン予測を行う研究用リポジトリです。公開ベンチマークとして、SoyNAM（Soybean Nested Association Mapping）の遺伝型データから収量を予測し、未知の家系への外挿性能を評価しています。
 
 現在の再現性検証済み経路は、family単位のLeave-One-Family-Out cross-validation（LOFO-CV）を行うGBLUPとResNetの2つのベースラインです。旧来のGNN、W&B Sweepはexperimentalとして分離しています。Docker / Docker Composeは、単体テストとCPU smoke（GBLUP・ResNet）について検証済みです。
+
+> **名称変更**: このrepositoryは旧名`genomic-prediction-resnet-hybrid`から`crop-genomic-selection`へ改名しました。旧URLはGitHubがredirectします。module名（`adzuki_gs_panel_data.py`など）は変更していません。
+
+## 役割と対象作物
+
+- **役割**: GSの実施可能性評価（GBLUP・ResNetベースラインによるheld-out評価）と、オフライン予測（現時点ではGBLUPのみのmodel bundle。[docs/offline-model-bundle.md](docs/offline-model-bundle.md)）。
+- **対象**: 二倍体作物の加算的dosage（allele count 0/1/2。内部では-1/0/+1へshiftした同値表現）。producer側のGS panel（`diploid_additive_dosage_v1`）も二倍体専用です。倍数体は対象外です。
+- **公開ベンチマーク**: SoyNAM（ダイズ）。
+- **他作物への転用**: SoyNAMでの結果は、アズキなど他作物の予測性能を示すものではありません。アズキのGS panelはsynthetic fixtureで読み込みを確認しただけで、実データでの予測性能は未検証です。対象作物ごとに検証が必要です。
 
 ## 実装状況
 
@@ -58,8 +67,8 @@ Rおよび`sommer`は、この検証済みGBLUP経路では使用しません。
 - CPU実行を標準経路とするPyTorch `2.2.1`（GPU実行は`cuda/`の独立した固定環境を使用、[GPU実行環境](#gpu実行環境)参照）
 
 ```bash
-git clone https://github.com/hoso-jpn/genomic-prediction-resnet-hybrid.git
-cd genomic-prediction-resnet-hybrid
+git clone https://github.com/hoso-jpn/crop-genomic-selection.git
+cd crop-genomic-selection
 
 uv python install
 uv sync --frozen --extra gblup --dev
@@ -179,7 +188,7 @@ conda create \
 
 ## adzuki GSパネルの読み込み
 
-[`hoso-jpn/adzuki-snp-pipeline`](https://github.com/hoso-jpn/adzuki-snp-pipeline)が出力するGenomic Selection (GS) パネルを読み込むローダーです（`adzuki_gs_panel_data.py`）。データ契約は producer 側の[`docs/gs_panel_data_contract.md`](https://github.com/hoso-jpn/adzuki-snp-pipeline/blob/main/docs/gs_panel_data_contract.md)で確定しています。
+[`hoso-jpn/crop-variant-pipeline`](https://github.com/hoso-jpn/crop-variant-pipeline)（旧`adzuki-snp-pipeline`）が出力するGenomic Selection (GS) パネルを読み込むローダーです（`adzuki_gs_panel_data.py`）。データ契約は producer 側の[`docs/gs_panel_data_contract.md`](https://github.com/hoso-jpn/crop-variant-pipeline/blob/main/docs/gs_panel_data_contract.md)で確定しています。
 
 ```python
 from adzuki_gs_panel_data import load_gs_panel

@@ -57,7 +57,7 @@
 # docs/gpu-verification.md に記録する。
 
 [project]
-name = "genomic-prediction-resnet-hybrid-cuda"
+name = "crop-genomic-selection-cuda"
 version = "0.1.0"
 requires-python = "==3.11.*"
 dependencies = [
