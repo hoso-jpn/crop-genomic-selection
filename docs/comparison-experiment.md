@@ -91,7 +91,7 @@ python compare_baselines.py report \
   --data-dir data --experiment-dir comparison_results/run-001
 ```
 
-CPUの動作確認は`--device cpu --data-kind synthetic`を明示します。既定CPU環境では`uv run --frozen --extra gblup python ...`を使えます。CUDA指定でGPUが利用できなければ学習開始前に失敗します。GBLUPとResNetは同じPython executable・依存環境で逐次実行し、外部W&B送信は無効です。
+CPUの動作確認は`--device cpu --data-kind synthetic`を明示します。既定CPU環境では`uv run --frozen --extra gblup --extra resnet python ...`を使えます。CUDA指定でGPUが利用できなければ学習開始前に失敗します。GBLUPとResNetは同じPython executable・依存環境で逐次実行し、外部W&B送信は無効です。
 
 データ・コード・環境・分割・設定がplanから変化した場合は新しい実験を作ってください。`runs/`の上書き・自動resumeは行いません。途中失敗時の既存ログと成果物は残し、不完全な結果からcompleteレポートは生成しません。
 

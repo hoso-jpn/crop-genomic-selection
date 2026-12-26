@@ -108,7 +108,16 @@ def create_run_logger(
     if mode == "disabled":
         return NullRunLogger()
 
-    import wandb
+    try:
+        import wandb
+    except ModuleNotFoundError as error:
+        if error.name != "wandb":
+            raise
+        raise RuntimeError(
+            f"--wandb-mode {mode} requires the optional W&B dependency; "
+            "install it with `uv sync --frozen --extra wandb` (add the other "
+            "extras you use), or keep the default --wandb-mode disabled"
+        ) from error
 
     os.environ["WANDB_MODE"] = mode
     keyword_arguments: dict[str, Any] = {"project": project, "mode": mode}

@@ -9,12 +9,25 @@ crop-genomic-selection: 二倍体作物のgenomic selection（GS）の実施可�
 Python 3.11（`.python-version`）、uv（CIは0.12.3）。依存は `uv.lock` を正とし `--frozen` で使う。
 
 ```bash
-uv sync --frozen --extra gblup --dev
-uv run --frozen --extra gblup ruff format --check .
-uv run --frozen --extra gblup ruff check .
-uv run --frozen --extra gblup pytest -q --ignore=tests/test_cpu_smoke.py
-OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --frozen --extra gblup pytest -q tests/test_cpu_smoke.py
+uv sync --frozen --extra gblup --extra resnet --dev
+uv run --frozen --extra gblup --extra resnet ruff format --check .
+uv run --frozen --extra gblup --extra resnet ruff check .
+uv run --frozen --extra gblup --extra resnet pytest -q --ignore=tests/test_cpu_smoke.py
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --frozen --extra gblup --extra resnet pytest -q tests/test_cpu_smoke.py
 ```
+
+GBLUP-only job（`--extra gblup`のみ。torch・torch-geometric・wandbは入れない）:
+
+```bash
+uv sync --frozen --extra gblup --dev
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --frozen --extra gblup pytest -q \
+  tests/test_gblup_only_install.py tests/test_gblup_baseline.py \
+  tests/test_adzuki_gs_panel_data.py tests/test_soynam_data.py
+```
+
+- torch・torch-geometricは`resnet` extra、wandbは`wandb` extra。GBLUPの評価（`gblup_baseline.py`）と
+  bundleの予測（`gs_model_bundle.py predict`）が import する経路へ torch・wandb を持ち込まない
+  （`tests/test_gblup_only_install.py` が import を禁止した別プロセスで確認する）。
 
 Docker Compose job（Dockerが使える場合）:
 

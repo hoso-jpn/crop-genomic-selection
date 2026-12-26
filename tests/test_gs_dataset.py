@@ -1,7 +1,9 @@
 """All individual datasets in this module are synthetic and redistributable."""
 
 import json
+import shutil
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -164,6 +166,14 @@ def test_generic_trait_runs_both_models_with_auditable_artifacts(individual_data
     assert np.isfinite(result.predicted).all()
     assert json.loads((output / "split.json").read_text()) == plan
     assert (output / "preprocessing.npz").is_file()
+    metadata = json.loads((output / "metadata.json").read_text())
+    assert metadata["panel_missingness"] == {
+        "total_cells": 240,
+        "missing_cells": 0,
+        "quality_masked_cells": 0,
+        "other_missing_cells": 0,
+        "quality_mask_policy_hash": None,
+    }
     changed = replace(
         dataset, provenance={**dataset.provenance, "dataset_hash": "changed"}
     )
@@ -209,3 +219,67 @@ def test_allele_metadata_must_agree_with_key(individual_dataset):
     refresh_checksums(individual_dataset)
     with pytest.raises(ValueError, match="allele metadata mismatch"):
         gs_dataset.load_dataset(individual_dataset)
+
+
+def test_quality_masked_panel_is_accepted_with_separate_accounting(tmp_path):
+    """Schema 3 (DP/GQ mask) panels load; masked nan stay missing but counted apart."""
+    fixture = Path(__file__).parent / "fixtures" / "gs_panel_producer_v3" / "masked"
+    shutil.copytree(fixture, tmp_path / "panel")
+    panel_manifest = tmp_path / "panel" / "masked.gs_panel.manifest.json"
+    content = json.loads(panel_manifest.read_text())
+    content["checksums"]["synthetic.fa"] = "sha256:" + "a" * 64
+    panel_manifest.write_text(json.dumps(content))
+    samples = ["001", "NA", "sample3"]
+    pd.DataFrame(
+        {"sample_id": samples, "line_id": samples, "family_id": ["F1", "F1", "F2"]}
+    ).to_csv(tmp_path / "samples.tsv", sep="\t", index=False)
+    pd.DataFrame(
+        {
+            "observation_id": ["O1", "O2", "O3"],
+            "sample_id": samples,
+            "trait": "seed_mass",
+            "unit": "g",
+            "year": 2025,
+            "site": "A",
+            "replicate": "1",
+            "value": [1.0, 2.0, 3.0],
+        }
+    ).to_csv(tmp_path / "phenotypes.tsv", sep="\t", index=False)
+    manifest = {
+        "schema_version": 1,
+        "kind": "gs_individual_dataset",
+        "species": "Vigna angularis",
+        "cohort_id": "masked",
+        "panel_manifest": "panel/masked.gs_panel.manifest.json",
+        "sample_metadata": "samples.tsv",
+        "phenotypes": "phenotypes.tsv",
+        "reference": {
+            "assembly_id": "synthetic-v1",
+            "fasta_file": "synthetic.fa",
+            "fasta_sha256": "sha256:" + "a" * 64,
+        },
+        "effect_allele": "ALT",
+        "trait": {
+            "name": "seed_mass",
+            "unit": "g",
+            "method": "weigh",
+            "scale": "mass",
+            "type": "continuous",
+            "direction": "higher",
+        },
+        "aggregation": {"method": "none", "measurement_type": "raw"},
+        "checksums": {},
+    }
+    path = tmp_path / "dataset.json"
+    path.write_text(json.dumps(manifest))
+    refresh_checksums(path)
+    dataset = gs_dataset.load_dataset(path)
+    assert dataset.panel.manifest["schema_version"] == 3
+    assert np.isnan(dataset.baseline.genotypes).sum() == 4
+    assert dataset.panel.missingness.to_record() == {
+        "total_cells": 9,
+        "missing_cells": 4,
+        "quality_masked_cells": 3,
+        "other_missing_cells": 1,
+        "quality_mask_policy_hash": content["genotype_quality_mask"]["policy_hash"],
+    }

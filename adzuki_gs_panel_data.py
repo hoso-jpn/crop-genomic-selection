@@ -10,6 +10,13 @@ writes four files per cohort:
 <cohort_id>.gs_panel.manifest.json            schema_version, encoding, checksums
 ```
 
+Manifest schema 3 is written only for a panel built with the producer's
+optional DP/GQ genotype quality mask. In such a panel a ``nan`` can be a
+call the recorded policy removed, so the loader accepts schema 3 only with
+its ``genotype_quality_mask`` block and the appended
+``quality_masked_genotype_count`` metadata column, and reconciles both
+against the matrix (see ``GenotypeMissingness``).
+
 The dosage encoding (`-1` hom-ref, `0` het, `+1` hom-alt, `nan` missing)
 is the same additive scale as ``soynam_data.GENOTYPE_ENCODING``, and the
 matrix has the same on-disk orientation as ``soynam_data`` genotype files
@@ -28,7 +35,9 @@ import csv
 import gzip
 import hashlib
 import json
+import re
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +53,24 @@ MATRIX_SUFFIX = ".gs_panel.genotype_matrix.tsv.gz"
 SAMPLE_METADATA_SUFFIX = ".gs_panel.sample_metadata.tsv"
 VARIANT_METADATA_SUFFIX = ".gs_panel.variant_metadata.tsv"
 
-SUPPORTED_SCHEMA_VERSIONS = (1, 2)
+SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3)
+#: Schema written only for a panel built with the producer's DP/GQ genotype
+#: quality mask (crop-variant-pipeline Issue #64).
+QUALITY_MASK_SCHEMA_VERSION = 3
+QUALITY_MASK_BLOCK = "genotype_quality_mask"
+QUALITY_MASK_BLOCK_KEYS = frozenset(
+    {
+        "enabled",
+        "policy",
+        "policy_hash",
+        "matrix_nan_includes_quality_masked_calls",
+        "quality_masked_vcf",
+    }
+)
+QUALITY_POLICY_SCHEMA = "gs_genotype_quality_policy_v1"
+QUALITY_POLICY_FIELDS = ("min_dp", "min_gq")
+QUALITY_MASKED_COLUMN = "quality_masked_genotype_count"
+MISSING_COUNT_COLUMN = "missing_genotype_count"
 SUPPORTED_ENCODING_SCHEMA = "diploid_additive_dosage_v1"
 EXPECTED_ORIENTATION = "variant_rows_by_sample_columns"
 EXPECTED_MISSING_TOKEN = "nan"
@@ -57,6 +83,37 @@ VARIANT_KEY_COLUMN = "variant_key"
 SAMPLE_ID_COLUMN = "sample_id"
 SAMPLE_INDEX_COLUMN = "sample_index"
 VARIANT_INDEX_COLUMN = "variant_index"
+
+
+@dataclass(frozen=True)
+class GenotypeMissingness:
+    """Accounting of the matrix's ``nan`` cells, split by origin.
+
+    ``quality_masked_cells`` are calls the producer's recorded DP/GQ policy
+    turned into ``nan`` (schema 3 only; always 0 for schema 1/2, which cannot
+    carry such cells). ``other_missing_cells`` are every other ``nan``: calls
+    that were missing or non-standard in the VCF. Both are still ``nan`` in
+    ``genotypes`` and are treated identically by downstream QC; this record
+    only keeps them distinguishable for reporting.
+    """
+
+    total_cells: int
+    missing_cells: int
+    quality_masked_cells: int
+    other_missing_cells: int
+    quality_mask_policy_hash: str | None
+    quality_masked_by_sample: tuple[int, ...]
+    quality_masked_by_variant: tuple[int, ...]
+
+    def to_record(self) -> dict[str, Any]:
+        """JSON-ready summary (per-sample/variant counts stay in the panel)."""
+        return {
+            "total_cells": self.total_cells,
+            "missing_cells": self.missing_cells,
+            "quality_masked_cells": self.quality_masked_cells,
+            "other_missing_cells": self.other_missing_cells,
+            "quality_mask_policy_hash": self.quality_mask_policy_hash,
+        }
 
 
 @dataclass(frozen=True)
@@ -77,6 +134,7 @@ class AdzukiGsPanel:
     manifest: dict[str, Any]
     sample_metadata: pd.DataFrame
     variant_metadata: pd.DataFrame
+    missingness: GenotypeMissingness | None = dataclass_field(default=None)
 
     @property
     def panel_status(self) -> str | None:
@@ -127,7 +185,16 @@ def validate_manifest(manifest: dict[str, Any], *, cohort_id: str) -> None:
         f"(expected one of {SUPPORTED_SCHEMA_VERSIONS})",
     )
     # v2 changes container provenance keys; the dosage/matrix contract is v1
-    # in both manifest versions. Preserve containers without reinterpreting it.
+    # in every manifest version. Preserve containers without reinterpreting it.
+    # v3 adds only the quality mask block, which must exist exactly then.
+    if schema_version == QUALITY_MASK_SCHEMA_VERSION:
+        _validate_quality_mask_block(manifest)
+    else:
+        _require(
+            QUALITY_MASK_BLOCK not in manifest,
+            f"'{QUALITY_MASK_BLOCK}' is defined only for manifest schema_version "
+            f"{QUALITY_MASK_SCHEMA_VERSION}, not {schema_version}",
+        )
     parameters = manifest.get("parameters")
     _require(
         isinstance(parameters, dict)
@@ -175,6 +242,78 @@ def validate_manifest(manifest: dict[str, Any], *, cohort_id: str) -> None:
         and all(type(value) in (int, float) for value in dosages.values())
         and dosages == EXPECTED_DOSAGES,
         f"unexpected dosage table: {dosages!r} (expected {EXPECTED_DOSAGES})",
+    )
+
+
+def canonical_json_hash(payload: Any) -> str:
+    """The producer's canonical document hash (``manifest_utils``)."""
+    canonical = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    )
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _validate_quality_mask_block(manifest: dict[str, Any]) -> None:
+    """Require the schema 3 block before any ``nan`` is interpreted.
+
+    The policy document itself is not re-derived (its wording belongs to the
+    producer); its identity is checked by the recorded canonical hash, and
+    the fields a reader needs to know what was masked are type-checked.
+    """
+    block = manifest.get(QUALITY_MASK_BLOCK)
+    _require(
+        isinstance(block, dict),
+        f"manifest schema_version {QUALITY_MASK_SCHEMA_VERSION} requires the "
+        f"'{QUALITY_MASK_BLOCK}' block",
+    )
+    assert isinstance(block, dict)
+    _require(
+        set(block) == QUALITY_MASK_BLOCK_KEYS,
+        f"unexpected '{QUALITY_MASK_BLOCK}' keys: {sorted(block)} "
+        f"(expected {sorted(QUALITY_MASK_BLOCK_KEYS)})",
+    )
+    _require(block["enabled"] is True, f"'{QUALITY_MASK_BLOCK}.enabled' must be true")
+    _require(
+        block["matrix_nan_includes_quality_masked_calls"] is True,
+        f"'{QUALITY_MASK_BLOCK}.matrix_nan_includes_quality_masked_calls' must be true",
+    )
+    policy = block["policy"]
+    _require(
+        isinstance(policy, dict)
+        and policy.get("schema") == QUALITY_POLICY_SCHEMA
+        and policy.get("enabled") is True,
+        f"unsupported genotype quality policy (expected an enabled "
+        f"{QUALITY_POLICY_SCHEMA!r} document)",
+    )
+    thresholds = [policy.get(name) for name in QUALITY_POLICY_FIELDS]
+    _require(
+        all(
+            value is None or (type(value) is int and value >= 0) for value in thresholds
+        )
+        and any(value is not None for value in thresholds),
+        "genotype quality policy min_dp/min_gq must be non-negative integers or "
+        "null, and at least one must be set",
+    )
+    policy_hash = block["policy_hash"]
+    _require(
+        isinstance(policy_hash, str)
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", policy_hash) is not None
+        and policy_hash == canonical_json_hash(policy),
+        "genotype quality policy_hash does not match the recorded policy",
+    )
+    masked_vcf = block["quality_masked_vcf"]
+    checksums = manifest.get("checksums")
+    _require(
+        isinstance(masked_vcf, str)
+        and bool(masked_vcf.strip())
+        and isinstance(checksums, dict)
+        and masked_vcf in checksums,
+        f"'{QUALITY_MASK_BLOCK}.quality_masked_vcf' must name a file recorded "
+        "in the manifest checksums",
     )
 
 
@@ -402,6 +541,10 @@ def load_gs_panel(
         kind="variant",
     )
 
+    missingness = _account_missingness(
+        matrix, manifest, sample_metadata, variant_metadata
+    )
+
     # Matrix is already sample-major: no full transpose copy is needed.
     return AdzukiGsPanel(
         genotypes=matrix,
@@ -411,6 +554,103 @@ def load_gs_panel(
         manifest=manifest,
         sample_metadata=sample_metadata,
         variant_metadata=variant_metadata,
+        missingness=missingness,
+    )
+
+
+def _count_column(frame: pd.DataFrame, column: str, *, kind: str) -> NDArray[Any]:
+    if column not in frame.columns:
+        raise ValueError(
+            f"{kind} metadata is missing the '{column}' column; "
+            f"found {list(frame.columns)}"
+        )
+    values = frame[column].tolist()
+    if any(re.fullmatch(r"(0|[1-9][0-9]*)", str(value)) is None for value in values):
+        raise ValueError(
+            f"{kind} metadata '{column}' must be non-negative decimal integers"
+        )
+    return np.asarray([int(value) for value in values], dtype=np.int64)
+
+
+def _count_nan(
+    matrix: FloatArray, *, block_bytes: int = 8 * 1024**2
+) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+    """Count ``nan`` per sample and per variant in bounded sample-row blocks.
+
+    A whole-matrix boolean mask would add one byte per cell on top of the
+    loaded array, outside ``estimate_panel_load``'s budget.
+    """
+    samples, markers = matrix.shape
+    by_sample = np.zeros(samples, dtype=np.int64)
+    by_variant = np.zeros(markers, dtype=np.int64)
+    rows = max(1, block_bytes // max(1, markers))
+    for start in range(0, samples, rows):
+        block = np.isnan(matrix[start : start + rows])
+        by_sample[start : start + rows] = block.sum(axis=1)
+        by_variant += block.sum(axis=0)
+    return by_sample, by_variant
+
+
+def _account_missingness(
+    matrix: FloatArray,
+    manifest: dict[str, Any],
+    sample_metadata: pd.DataFrame,
+    variant_metadata: pd.DataFrame,
+) -> GenotypeMissingness:
+    """Split ``nan`` cells into quality-masked and other missing calls.
+
+    For schema 3 the producer's per-sample/per-variant counts are reconciled
+    with the matrix itself: every masked call is a ``nan`` that is also part
+    of ``missing_genotype_count``, and both axes must sum to the same total.
+    Schema 1/2 panels cannot hold masked calls and must not claim any.
+    """
+    missing_by_sample, missing_by_variant = _count_nan(matrix)
+    missing_cells = int(missing_by_sample.sum())
+    masked_schema = manifest["schema_version"] == QUALITY_MASK_SCHEMA_VERSION
+    frames = (
+        (sample_metadata, missing_by_sample, "sample"),
+        (variant_metadata, missing_by_variant, "variant"),
+    )
+    masked_counts = []
+    for frame, observed, kind in frames:
+        if not masked_schema:
+            if QUALITY_MASKED_COLUMN in frame.columns:
+                raise ValueError(
+                    f"{kind} metadata carries '{QUALITY_MASKED_COLUMN}', which "
+                    f"only manifest schema_version {QUALITY_MASK_SCHEMA_VERSION} "
+                    "defines"
+                )
+            masked_counts.append(np.zeros(len(observed), dtype=np.int64))
+            continue
+        recorded_missing = _count_column(frame, MISSING_COUNT_COLUMN, kind=kind)
+        if not np.array_equal(recorded_missing, observed):
+            raise ValueError(
+                f"{kind} metadata '{MISSING_COUNT_COLUMN}' does not match the "
+                "matrix's nan cells"
+            )
+        masked = _count_column(frame, QUALITY_MASKED_COLUMN, kind=kind)
+        if np.any(masked > observed):
+            raise ValueError(
+                f"{kind} metadata '{QUALITY_MASKED_COLUMN}' exceeds the "
+                "matrix's nan cells"
+            )
+        masked_counts.append(masked)
+    by_sample, by_variant = masked_counts
+    if int(by_sample.sum()) != int(by_variant.sum()):
+        raise ValueError(
+            f"'{QUALITY_MASKED_COLUMN}' totals differ between sample and variant "
+            "metadata"
+        )
+    masked_cells = int(by_variant.sum())
+    block = manifest.get(QUALITY_MASK_BLOCK)
+    return GenotypeMissingness(
+        total_cells=int(matrix.size),
+        missing_cells=missing_cells,
+        quality_masked_cells=masked_cells,
+        other_missing_cells=missing_cells - masked_cells,
+        quality_mask_policy_hash=block["policy_hash"] if masked_schema else None,
+        quality_masked_by_sample=tuple(int(value) for value in by_sample),
+        quality_masked_by_variant=tuple(int(value) for value in by_variant),
     )
 
 

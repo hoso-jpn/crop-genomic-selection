@@ -34,10 +34,24 @@ git clone https://github.com/hoso-jpn/crop-genomic-selection.git
 cd crop-genomic-selection
 
 uv python install
-uv sync --frozen --extra gblup --dev
+uv sync --frozen --extra gblup --extra resnet --dev
 
 # synthetic 3 familyでのGBLUP・ResNet CPU smoke（外部データ・GPU・W&B API key不要）
-uv run --frozen --extra gblup pytest -q tests/test_cpu_smoke.py
+uv run --frozen --extra gblup --extra resnet pytest -q tests/test_cpu_smoke.py
+```
+
+依存はextraに分けています。GBLUPだけを使う場合はtorch・torch-geometric・wandbを入れずに済みます。
+
+| extra | 内容 | 必要な経路 |
+| --- | --- | --- |
+| `gblup` | scipy | GBLUPのLOFO評価（`gblup_baseline.py`）、model bundleの予測（`gs_model_bundle.py predict`） |
+| `resnet` | torch（CPU）、torch-geometric | ResNet、`gs_evaluate.py`（GBLUPとResNetを両方評価）、bundleの`fit-final`（その評価結果を使う）、legacy経路 |
+| `wandb` | wandb | `--wandb-mode offline` / `online`を指定する場合のみ（既定の`disabled`では不要） |
+
+```bash
+# GBLUPだけの軽量インストール（torch・torch-geometric・wandbなし）
+uv sync --frozen --extra gblup --dev
+uv run --frozen --extra gblup pytest -q tests/test_gblup_only_install.py
 ```
 
 Dockerの場合は`docker compose build cpu-smoke && docker compose run --rm cpu-smoke`です。
@@ -51,7 +65,7 @@ uv run --frozen python soynam_cran.py --output-dir data --cache-dir .cache \
 uv run --frozen --extra gblup python gblup_baseline.py \
   --data-dir data --output-dir gblup_results --expected-families 39
 
-uv run --frozen --extra gblup python resnet_baseline.py \
+uv run --frozen --extra gblup --extra resnet python resnet_baseline.py \
   --data-dir data --output-dir resnet_results --device cpu --seed 42
 ```
 

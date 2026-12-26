@@ -144,15 +144,19 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "scikit-learn" },
-    { name = "torch", version = "2.2.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or sys_platform == 'darwin'" },
-    { name = "torch", version = "2.2.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine != 'aarch64' and sys_platform == 'linux') or (platform_python_implementation != 'CPython' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux')" },
-    { name = "torch-geometric" },
-    { name = "wandb" },
 ]
 
 [package.optional-dependencies]
 gblup = [
     { name = "scipy" },
+]
+resnet = [
+    { name = "torch", version = "2.2.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or sys_platform == 'darwin'" },
+    { name = "torch", version = "2.2.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine != 'aarch64' and sys_platform == 'linux') or (platform_python_implementation != 'CPython' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux')" },
+    { name = "torch-geometric" },
+]
+wandb = [
+    { name = "wandb" },
 ]
 
 [package.dev-dependencies]
@@ -167,11 +171,11 @@ requires-dist = [
     { name = "pandas", specifier = "==3.0.3" },
     { name = "scikit-learn", specifier = "==1.8.0" },
     { name = "scipy", marker = "extra == 'gblup'", specifier = ">=1.17.1" },
-    { name = "torch", specifier = "==2.2.1", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torch-geometric", specifier = "==2.7.0" },
-    { name = "wandb", specifier = "==0.27.0" },
+    { name = "torch", marker = "extra == 'resnet'", specifier = "==2.2.1", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "torch-geometric", marker = "extra == 'resnet'", specifier = "==2.7.0" },
+    { name = "wandb", marker = "extra == 'wandb'", specifier = "==0.27.0" },
 ]
-provides-extras = ["gblup"]
+provides-extras = ["gblup", "resnet", "wandb"]
 
 [package.metadata.requires-dev]
 dev = [

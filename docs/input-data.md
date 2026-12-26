@@ -69,12 +69,19 @@ panel.sample_metadata, panel.variant_metadata  # producerのTSVをそのまま�
 
 次の場合は明示的に失敗します（暗黙の補正・整列はしません）。
 
-- `manifest.json`の`schema_version`、`genotype_encoding.schema`、`matrix_orientation`、`missing_token`、`ploidy`、dosage対応表が想定と異なる（manifestはv1/v2に対応し、encodingは共通のdiploid限定v1。`parameters.sample_ploidy`も2であることを検証）
+- `manifest.json`の`schema_version`、`genotype_encoding.schema`、`matrix_orientation`、`missing_token`、`ploidy`、dosage対応表が想定と異なる（manifestはv1/v2/v3に対応し、encodingは共通のdiploid限定v1。`parameters.sample_ploidy`も2であることを検証）
 - manifestが記録するchecksumと実ファイルが一致しない（`verify_file_checksums=False`で明示的に無効化可能）
 - dosageが`-1` / `0` / `1` / `nan`以外、行のセル数がsample数と不一致、sample ID・variant keyの重複
 - sample/variant metadataの行順・件数・`*_index`列がmatrixと不一致
 - sample列が0件（variantが0件の「空パネル」はproducer側の正常な結果として受け入れ、sample一覧を保持します）
 
+manifest v3は、producerのDP/GQ genotype quality mask（`params.gs_genotype_quality_mask`）を有効にしたパネルだけに書かれます。v3では、マスクされたcallもmatrix上は`nan`で、両モデルとも他の欠測と同じく扱います（観測率QC・平均補完の対象）。そのうえで、マスク由来の欠測をほかの欠測と区別して数えます。
+
+- v3は`genotype_quality_mask` blockが必須です。`enabled`・`matrix_nan_includes_quality_masked_calls`がtrueであること、policyが`gs_genotype_quality_policy_v1`で`min_dp`/`min_gq`の少なくとも一方を持つこと、`policy_hash`がpolicyのcanonical hashと一致すること、マスク済みVCFがchecksumsに記録されていることを検証します。v1/v2にこのblockがある場合は拒否します
+- v3のsample/variant metadataは末尾の`quality_masked_genotype_count`列が必須です。`missing_genotype_count`がmatrixの`nan`数と一致すること、マスク数が`nan`数を超えないこと、sample側とvariant側の合計が一致することを確認します。v1/v2にこの列がある場合は拒否します
+- 結果は`panel.missingness`（`total_cells`・`missing_cells`・`quality_masked_cells`・`other_missing_cells`・`quality_mask_policy_hash`、sample別/variant別のマスク数）に入り、`gs_evaluate.py run`の`metadata.json`には`panel_missingness`として記録されます
+- マスクの閾値はproducer側でも未校正です。このローダーはpolicyを記録・検証するだけで、閾値の妥当性は判断しません
+
 このローダーは**GSモデルの学習・評価を含みません**（Issue #10のスコープはローダーのみ）。表現型は含まれないため、必要な場合は`sample_ids`で結合してください。metadataは全列を文字列として保持し、`001`・`NA`などのIDを変換しません。数値列を使う場合は利用側で明示的に変換してください。
 
-producerの実コード（`3158ca5`）から生成したsyntheticパネル（空/非空、phased/missing、manifest v2）で結合確認済みです。再生成手順と範囲は[fixtureの説明](../tests/fixtures/gs_panel_producer_v2/README.md)を参照してください。**実コホート・大規模パネルは未検証**です。全行をメモリに展開するため、大規模な全ゲノムmatrixの読み込みには相応のRAMが必要です。
+producerの実コード（`3158ca5`）から生成したsyntheticパネル（空/非空、phased/missing、manifest v2）と、`dcac7a4`のDP/GQ maskで生成したsyntheticパネル（manifest v3）で結合確認済みです。再生成手順と範囲は[v2 fixtureの説明](../tests/fixtures/gs_panel_producer_v2/README.md)・[v3 fixtureの説明](../tests/fixtures/gs_panel_producer_v3/README.md)を参照してください。**実コホート・大規模パネルは未検証**です。全行をメモリに展開するため、大規模な全ゲノムmatrixの読み込みには相応のRAMが必要です。

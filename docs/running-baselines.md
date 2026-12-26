@@ -13,10 +13,10 @@ git clone https://github.com/hoso-jpn/crop-genomic-selection.git
 cd crop-genomic-selection
 
 uv python install
-uv sync --frozen --extra gblup --dev
+uv sync --frozen --extra gblup --extra resnet --dev
 ```
 
-`uv.lock`を使用するため、依存関係を更新せず再現する場合は`--frozen`を付けます。
+`uv.lock`を使用するため、依存関係を更新せず再現する場合は`--frozen`を付けます。GBLUPだけを実行する場合は`--extra resnet`を省けます（torch・torch-geometricは入りません）。W&Bへ記録する（`--wandb-mode offline` / `online`）場合だけ`--extra wandb`を加えます。
 
 ## 実行方法
 
@@ -53,7 +53,7 @@ uv run --frozen --extra gblup \
 ### ResNet baseline
 
 ```bash
-uv run --frozen --extra gblup \
+uv run --frozen --extra gblup --extra resnet \
   python resnet_baseline.py \
   --data-dir data \
   --output-dir resnet_results \
@@ -68,7 +68,7 @@ uv run --frozen --extra gblup \
 短時間の配線確認例:
 
 ```bash
-uv run --frozen --extra gblup \
+uv run --frozen --extra gblup --extra resnet \
   python resnet_baseline.py \
   --data-dir data \
   --output-dir resnet_smoke_results \

@@ -1,0 +1,73 @@
+{
+  "schema_version": 3,
+  "run_id": "synthetic-masked",
+  "generated_at": "2026-12-26T00:00:00Z",
+  "cohort_id": "masked",
+  "pipeline_version": "synthetic-fixture",
+  "git_commit": "dcac7a45772c6655ad6bec3a55411611c8151ed8",
+  "containers": {
+    "gs_normalize_variants": "fixture/unused:synthetic",
+    "classify_normalized_variants": "fixture/unused:synthetic",
+    "gs_index_classified_variants": "fixture/unused:synthetic",
+    "gatk_variantfiltration_gs": "fixture/unused:synthetic",
+    "gatk_selectpassvariants_gs": "fixture/unused:synthetic",
+    "build_gs_panel": "fixture/unused:synthetic",
+    "reconcile_gs_panel_accounting": "fixture/unused:synthetic",
+    "build_gs_panel_manifest": "fixture/unused:synthetic",
+    "gs_index_quality_masked_vcf": "fixture/unused:synthetic",
+    "verify_gs_genotype_quality_mask": "fixture/unused:synthetic"
+  },
+  "parameters": {
+    "sample_ploidy": 2
+  },
+  "genotype_encoding": {
+    "schema": "diploid_additive_dosage_v1",
+    "dosage_by_genotype": {
+      "0/0": -1,
+      "0/1_or_1/0": 0,
+      "1/1": 1
+    },
+    "phasing": "ignored for dosage; 0|1 encodes identically to 0/1",
+    "missing_token": "nan",
+    "matrix_orientation": "variant_rows_by_sample_columns",
+    "ploidy": "diploid_only"
+  },
+  "genotype_quality_mask": {
+    "enabled": true,
+    "policy": {
+      "schema": "gs_genotype_quality_policy_v1",
+      "enabled": true,
+      "min_dp": 5,
+      "min_gq": 20,
+      "comparison": "a value >= its threshold passes; a value < its threshold masks the call",
+      "evaluated_calls": "diploid biallelic-index calls with no missing allele, phased or unphased; calls already missing or non-standard are not evaluated",
+      "missing_format_field": "reject",
+      "missing_value": "reject",
+      "missing_value_covers": [
+        "value_missing",
+        "value_truncated"
+      ],
+      "malformed_value": "reject",
+      "valid_value": "a non-negative decimal integer",
+      "masked_genotype": "GT alleles replaced by '.', keeping the call's own separator; every other FORMAT subfield is retained unchanged",
+      "recomputed_info": [
+        "AC",
+        "AN",
+        "AF"
+      ],
+      "recomputed_info_scope": "only on rows where at least one call was masked; every other INFO annotation describes the original call set and is not recomputed"
+    },
+    "policy_hash": "sha256:dc54a0b4115f4d0f1b18ef49680f9a91aa7aa093c95c98a4301b61f8b5318f7e",
+    "matrix_nan_includes_quality_masked_calls": true,
+    "quality_masked_vcf": "masked.gs_panel.quality_masked.vcf.gz"
+  },
+  "panel_status": "populated",
+  "checksums": {
+    "masked.gs_panel.genotype_matrix.tsv.gz": "sha256:5bb974546960c278b40d4caad43bf4c1607db15e45d2cee266ffa96db19cc1fa",
+    "masked.gs_panel.genotype_quality_policy.json": "sha256:8390eb5f9458ff9720bcc9cc5a07d67ec73e5886a1aeea7cb0b2d5c648f2c6d0",
+    "masked.gs_panel.quality_masked.vcf.gz": "sha256:04d7f7470c27779a743960682cdf668295946151d50b2cd2605061fedc21fc08",
+    "masked.gs_panel.sample_metadata.tsv": "sha256:64ec503035ec752f79a7d1a9d1230f32c1f0d4595485f8942151474ace8c9d64",
+    "masked.gs_panel.variant_metadata.tsv": "sha256:c2af10e6e16c4ea9092ba156d5afda93e3b8e676a783d1c578e7978f26454274"
+  },
+  "manifest_hash": "sha256:52534198b767e3d43fe4d089d02b14b57a0706bb3c6c500633162ac3ff419964"
+}
