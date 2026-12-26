@@ -2,7 +2,7 @@
 
 These tiny, wholly synthetic panels were emitted by the actual upstream
 `bin/build_gs_panel.py` CLI and `build_gs_panel_manifest.build_manifest`
-from [adzuki-snp-pipeline at 3158ca5](https://github.com/hoso-jpn/adzuki-snp-pipeline/tree/3158ca50c2c13c31bdc80db302c7df4bbb5670bf).
+from [crop-variant-pipeline (formerly adzuki-snp-pipeline) at 3158ca5](https://github.com/hoso-jpn/crop-variant-pipeline/tree/3158ca50c2c13c31bdc80db302c7df4bbb5670bf).
 They cover a populated and an empty panel, phased calls, missing calls,
 opaque sample IDs (`001`, `NA`), and manifest schema v2.
 
