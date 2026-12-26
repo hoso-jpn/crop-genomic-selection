@@ -785,7 +785,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--pca-components", type=int, default=64)
     input_qc.add_arguments(parser, marker_default=ResNetConfig().min_observed_rate)
-    return parser.parse_args()
+    input_qc.add_marker_qc_arguments(parser, maf_default=ResNetConfig().maf_threshold)
+    args = parser.parse_args()
+    if args.marker_qc == "controlled" and args.min_marker_observed_rate <= 0:
+        parser.error("controlled --min-marker-observed-rate must be in (0, 1]")
+    if not args.maf_threshold < 0.5:
+        parser.error("--maf-threshold must be in [0, 0.5)")
+    return args
 
 
 def main() -> None:
@@ -806,6 +812,8 @@ def main() -> None:
         batch_size=args.batch_size,
         pca_components=args.pca_components,
         min_observed_rate=args.min_marker_observed_rate,
+        maf_threshold=args.maf_threshold,
+        qc_mode=args.marker_qc,
     )
     # Fix the file list and its checksums once, before loading, so metadata
     # describes exactly what was read rather than whatever is on disk by

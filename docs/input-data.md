@@ -50,7 +50,7 @@ loaderは読み込み時に次を検証します。
 
 ## 入力の欠損率と除外条件
 
-両baselineの `--max-sample-missing-rate` で個体の欠損率上限、`--min-marker-observed-rate` で学習fold内のmarker観測率閾値を指定できます。既定値は従来の入力と計算を維持します。欠損率・採用maskは既存のrun artifactsへ保存します。閾値境界の違い、および親Issue #1の受入項目55件（進捗5・対応内容42・完了条件8）の判定と残る制約は[再現性の受入状況](readiness-audit.md)を参照してください。
+両baselineの `--max-sample-missing-rate` で個体の欠損率上限、`--min-marker-observed-rate` で学習fold内のmarker観測率閾値を指定できます。既定値は従来の入力と計算を維持します。`--marker-qc controlled`を付けると、両baselineが同じ共通filter（`controlled_qc.marker_mask`: 観測率 `>=` 閾値、MAF `>=` `--maf-threshold`、分散 `> 1e-6`）を使います（既定の`legacy`は各モデル固有のfilter。[比較実験](comparison-experiment.md#共通marker-qcでの比較issue-49)）。欠損率・採用maskは既存のrun artifactsへ保存します。閾値境界の違い、および親Issue #1の受入項目55件（進捗5・対応内容42・完了条件8）の判定と残る制約は[再現性の受入状況](readiness-audit.md)を参照してください。
 
 ## adzuki GSパネルの読み込み
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +60,45 @@ def load_data(data_dir, threshold):
     return qc.dataset, checksums
 
 
+#: Each baseline's original (legacy) MAF rule: GBLUP keeps MAF > 0.05 and
+#: ResNet keeps MAF >= 0.01. Recorded so the audit can check what ran.
+GBLUP_LEGACY_MAF = 0.05
+RESNET_LEGACY_MAF = 0.01
+
+
+def marker_qc_mode(config):
+    """Experiments declared before shared QC existed are model-specific."""
+    return config.get("marker_qc", {"mode": "legacy"})["mode"]
+
+
+def audit_common_masks(experiment_dir, config):
+    """Under shared QC every run must have admitted the same markers per fold."""
+    masks = {}
+    for name, _ in jobs(config):
+        bundle = next((experiment_dir / "runs" / name / "artifacts").iterdir())
+        # GBLUP fits one mask per outer fold; ResNet's final transform is fit
+        # on the same outer training partition (its inner selection mask is not).
+        pattern = re.compile(
+            r"fold_(\d+)_marker_mask"
+            if name == "gblup"
+            else r"fold_(\d+)_final_marker_mask"
+        )
+        with np.load(bundle / "preprocessing_arrays.npz", allow_pickle=False) as arrays:
+            masks[name] = {
+                match.group(1): arrays[key]
+                for key in arrays.files
+                if (match := pattern.fullmatch(key))
+            }
+    reference = masks["gblup"]
+    if not reference:
+        raise ValueError("gblup: no per-fold marker masks recorded")
+    for name, folds in masks.items():
+        if set(folds) != set(reference) or any(
+            not np.array_equal(folds[fold], reference[fold]) for fold in reference
+        ):
+            raise ValueError(f"{name}: shared marker QC masks differ from GBLUP")
+
+
 def plan_experiment(args):
     if len(args.seeds) < 2 or len(set(args.seeds)) != len(args.seeds):
         raise ValueError("declare at least two distinct ResNet seeds")
@@ -75,8 +115,33 @@ def plan_experiment(args):
         )
     ):
         raise ValueError("training budgets and thread count must be positive")
-    if not 0 < args.gblup_marker_rate < 1:
-        raise ValueError("GBLUP marker observed-rate threshold must be in (0, 1)")
+    marker_qc = getattr(args, "marker_qc", "legacy")
+    if marker_qc == "controlled":
+        # Both baselines get the same shared filter and the same thresholds;
+        # the model-specific rates are not used in this mode.
+        if not 0 < args.common_marker_rate <= 1 or not 0 <= args.common_maf < 0.5:
+            raise ValueError(
+                "common QC needs an observed rate in (0, 1] and MAF in [0, 0.5)"
+            )
+        args.gblup_marker_rate = args.resnet_marker_rate = args.common_marker_rate
+        marker_qc_record = {
+            "mode": "controlled",
+            "min_observed_rate": {
+                "operator": ">=",
+                "threshold": args.common_marker_rate,
+            },
+            "maf": {"operator": ">=", "threshold": args.common_maf},
+            "variance": {"operator": ">", "threshold": 1e-6},
+            "per_fold_masks": "identical for GBLUP and every ResNet seed (audited)",
+        }
+        model_maf = {"gblup": args.common_maf, "resnet": args.common_maf}
+    elif marker_qc == "legacy":
+        if not 0 < args.gblup_marker_rate < 1:
+            raise ValueError("GBLUP marker observed-rate threshold must be in (0, 1)")
+        marker_qc_record = {"mode": "legacy"}
+        model_maf = {"gblup": GBLUP_LEGACY_MAF, "resnet": RESNET_LEGACY_MAF}
+    else:
+        raise ValueError("marker_qc must be legacy or controlled")
     if not args.dataset_id.strip() or not args.data_source.strip():
         raise ValueError("dataset identity and source must be nonempty")
     from dataclasses import asdict
@@ -90,6 +155,8 @@ def plan_experiment(args):
             batch_size=args.batch_size,
             pca_components=args.pca_components,
             min_observed_rate=args.resnet_marker_rate,
+            maf_threshold=model_maf["resnet"],
+            qc_mode=marker_qc,
         )
     )
     candidate.pop("seed")
@@ -113,15 +180,23 @@ def plan_experiment(args):
         "selection_policy": "single predeclared configuration; nested family validation chooses epoch only",
         "device": args.device,
         "max_sample_missing_rate": args.max_sample_missing_rate,
+        "marker_qc": marker_qc_record,
         "gblup_marker_rate": args.gblup_marker_rate,
         "resnet_marker_rate": args.resnet_marker_rate,
+        "gblup_maf_threshold": model_maf["gblup"],
+        "resnet_maf_threshold": model_maf["resnet"],
         "max_epochs": args.max_epochs,
         "patience": args.patience,
         "batch_size": args.batch_size,
         "pca_components": args.pca_components,
         "threads": args.threads,
         "bootstrap": {"seed": 42, "replicates": 2000, "unit": "family"},
-        "comparison_scope": "existing pipelines; preprocessing differs, not architecture-only",
+        "comparison_scope": (
+            "shared marker QC; PCA, scaling, kernels, regularization and epoch "
+            "selection still differ, not architecture-only"
+            if marker_qc == "controlled"
+            else "existing pipelines; preprocessing differs, not architecture-only"
+        ),
     }
     config["config_hash"] = run_manifest.canonical_json_hash(config)
     args.experiment_dir.mkdir(parents=True, exist_ok=False)
@@ -202,6 +277,10 @@ def run_experiment(experiment_dir, data_dir):
             str(config["max_sample_missing_rate"]),
             "--min-marker-observed-rate",
             str(config[f"{model}_marker_rate"]),
+            "--marker-qc",
+            marker_qc_mode(config),
+            "--maf-threshold",
+            str(config[f"{model}_maf_threshold"]),
         ]
         if seed is None:
             command += [
@@ -284,7 +363,11 @@ def audit_run(run_dir, name, seed, config, data, checksums, provenance):
     if metadata["python_version"] != config["python_version"]:
         raise ValueError(f"{name}: Python version mismatch")
     hyper = metadata["hyperparameters"]
-    if hyper["min_observed_rate"] != config[f"{model}_marker_rate"]:
+    if (
+        hyper["min_observed_rate"] != config[f"{model}_marker_rate"]
+        or hyper.get("maf_threshold") != config[f"{model}_maf_threshold"]
+        or hyper.get("qc_mode") != marker_qc_mode(config)
+    ):
         raise ValueError(f"{name}: marker threshold mismatch")
     if (
         metadata["input_qc"]["max_sample_missing_rate"]
@@ -393,6 +476,9 @@ def report_experiment(experiment_dir, data_dir):
         )
         for name, seed in jobs(config)
     ]
+    controlled = marker_qc_mode(config) == "controlled"
+    if controlled:
+        audit_common_masks(experiment_dir, config)
     report = {
         "schema_version": 1,
         "status": "complete",
@@ -402,7 +488,12 @@ def report_experiment(experiment_dir, data_dir):
         "paired_family_bootstrap": paired_uncertainty(records, config),
         "limitations": [
             "Synthetic results verify execution only and do not measure biological utility.",
-            "Existing GBLUP and ResNet pipelines use different MAF, observed-rate comparisons, and transforms.",
+            (
+                "GBLUP and ResNet share the training-only marker QC per fold; PCA, "
+                "scaling, kernels, regularization and epoch selection still differ."
+                if controlled
+                else "Existing GBLUP and ResNet pipelines use different MAF, observed-rate comparisons, and transforms."
+            ),
             "Bootstrap treats held-out families as units; overlapping training sets and few families limit interpretation.",
             "GBLUP is deterministic and run once; every declared ResNet seed is reported without best-seed selection.",
             "Peak RSS is per process; CUDA memory covers the PyTorch allocator only.",
@@ -412,6 +503,16 @@ def report_experiment(experiment_dir, data_dir):
         "# GBLUP / ResNet comparison",
         "",
         f"Data kind: **{config['data_kind']}**; trait: Yld (kg/ha).",
+        "",
+        "Marker QC: "
+        + (
+            f"**shared** (observed rate >= {config['gblup_marker_rate']}, "
+            f"MAF >= {config['gblup_maf_threshold']}; per-fold masks identical "
+            "across all runs)."
+            if controlled
+            else f"**model-specific** (GBLUP observed rate > {config['gblup_marker_rate']}, "
+            f"ResNet observed rate >= {config['resnet_marker_rate']})."
+        ),
         "",
         "All declared runs completed and passed input/split/OOF alignment checks.",
         "",
@@ -481,8 +582,20 @@ def main():
         ("max-sample-missing-rate", 1.0),
         ("gblup-marker-rate", 0.1),
         ("resnet-marker-rate", 0.9),
+        ("common-marker-rate", 0.9),
+        ("common-maf", 0.05),
     ):
         plan.add_argument(f"--{flag}", type=input_qc.fraction, default=default)
+    plan.add_argument(
+        "--marker-qc",
+        choices=input_qc.MARKER_QC_MODES,
+        default="legacy",
+        help=(
+            "legacy: each model's own marker QC with --gblup/--resnet-marker-rate "
+            "(default); controlled: one shared filter for both models with "
+            "--common-marker-rate and --common-maf"
+        ),
+    )
     args = parser.parse_args()
     if args.action == "plan":
         plan_experiment(args)

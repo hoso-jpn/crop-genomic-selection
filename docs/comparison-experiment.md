@@ -43,6 +43,34 @@ CPU側のsynthetic検証（3 family、ResNet 2 seeds、各1 epoch）は動作確
 
 閾値の詳細は[欠損率ポリシー](readiness-audit.md)を参照してください。
 
+## 共通marker QCでの比較（Issue #49）
+
+上表のmarker QCの差を除くため、`plan --marker-qc controlled`で両モデルに同じfilterを適用できます。既定は`--marker-qc legacy`（上表のとおり各モデル固有）で、従来の実験と同じです。
+
+- filterは`controlled_qc.marker_mask`1つで、各学習fold内で観測率 `>= --common-marker-rate`（既定0.9）、MAF `>= --common-maf`（既定0.05）、学習平均imputation後の分散 `> 1e-6` のmarkerを採用します。`--gblup-marker-rate`・`--resnet-marker-rate`はこのmodeでは使いません
+- `experiment.json`に`marker_qc`（mode・各閾値と比較演算子）と、各モデルへ渡す観測率・MAFを記録します。`run`は両CLIへ`--marker-qc controlled --min-marker-observed-rate X --maf-threshold Y`を渡します
+- `report`は各runの`hyperparameters`（`qc_mode`・閾値）を照合し、さらに外側foldごとにGBLUPの`fold_NNN_marker_mask`と全ResNet seedの`fold_NNN_final_marker_mask`（外側学習集合でfitした最終変換）が一致することを確認します。1つでも異なれば報告を生成しません
+- 共通にするのはmarker QCだけです。PCA・標準化・VanRaden kernel・正則化・epoch選択の差は残るため、**モデル構造だけの比較とは解釈しません**
+
+再測定の手順（実データ・CUDA環境。2026-09-18の本実験と同じ予算・seed）:
+
+```bash
+python compare_baselines.py plan \
+  --data-dir data --experiment-dir comparison_results/run-002-common-qc \
+  --dataset-id cran-soynam-1.6.2-yield-blup-false --data-source "CRAN SoyNAM 1.6.2" \
+  --data-kind real --device cuda --seeds 42 43 44 \
+  --max-epochs 200 --patience 20 --batch-size 64 --pca-components 64 \
+  --max-sample-missing-rate 1.0 \
+  --marker-qc controlled --common-marker-rate 0.9 --common-maf 0.05 --threads 1
+
+python compare_baselines.py run \
+  --data-dir data --experiment-dir comparison_results/run-002-common-qc
+```
+
+閾値（0.9・0.05）は`gs_evaluate.py`のcontrolled plan（[controlled-comparison.md](controlled-comparison.md)）と同じ値で、結果を見て選んだものではありません。別の閾値を試す場合も、新しい実験ディレクトリで事前に宣言し、すべての実験を報告してください。
+
+**状況**: syntheticの3 family（`tests/test_comparison.py`）でplan・run・reportと、fold maskの一致・改ざん検出を確認しました。実データ（CRAN canonical dataset）での再測定は未実施で、結果はまだありません。
+
 ## 実行
 
 #13のCUDA環境とGPU smokeを確認後、同じ固定環境でplanとrunを実行します。以下はその環境内でのコマンド例であり、GPU実行済みの証跡ではありません。`DATA_RELEASE`・`DATA_SOURCE`は実際の値へ置き換えます。データは`data/`、成果物は永続化した`comparison_results/`に配置してください。
@@ -77,6 +105,6 @@ CPUの動作確認は`--device cpu --data-kind synthetic`を明示します。�
 
 実行計測はCLI検証後から入力読み込み・全fold評価終了までのwall秒、process CPU user/system秒、process lifetime peak RSS、CUDAのPyTorch allocator peak allocated/reserved bytesです。CUDAは計測前後に同期します。importとartifact直列化はwall計測範囲外です。Windowsのresource情報やCPU実行のCUDA情報はnullです。
 
-canonical datasetの表現型は全familyの全環境を1つの混合モデルで解いた調整値です。held-out familyの観測も分散成分・環境効果の推定に寄与するため、**完全に独立した外部検証や未知環境への予測とは解釈しません**。比較できるのは、同じ調整済み表現型・同じsample集合・同じLOFO splitの上でのGBLUPとResNetの差だけです。marker QC条件の差（観測率 `> 0.1` 対 `>= 0.9`、MAF 0.05対0.01）が残るため、**モデル構造だけの比較にもなりません**。
+canonical datasetの表現型は全familyの全環境を1つの混合モデルで解いた調整値です。held-out familyの観測も分散成分・環境効果の推定に寄与するため、**完全に独立した外部検証や未知環境への予測とは解釈しません**。比較できるのは、同じ調整済み表現型・同じsample集合・同じLOFO splitの上でのGBLUPとResNetの差だけです。既定（`--marker-qc legacy`）ではmarker QC条件の差（観測率 `> 0.1` 対 `>= 0.9`、MAF 0.05対0.01）が残るため、**モデル構造だけの比較にもなりません**（共通QCでも特徴変換・選択の差は残ります）。
 
 **GPU使用率・電力・driverが使用するメモリ・他processの負荷はこの計測に含みません。** GPU本実験ではホストの`nvidia-smi`等による時系列記録、GPU名/driver、コンテナimage ID・lock識別、実行日時を併せて保存し、#13の証跡と対応付けてください。2026-09-18の本実験では5秒間隔の`nvidia-smi`時系列、実行前後の`nvidia-smi -q`、image ID、host情報を保存しています（[実測レポート](experiments/issue-6-soynam-1.6.2.md)）。CPU/GPUの異なるlockを混ぜた比較や、syntheticの数値を生物学的性能と扱う報告は行いません。
