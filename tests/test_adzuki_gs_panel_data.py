@@ -9,11 +9,13 @@ real cohort data is used or distributed.
 import gzip
 import hashlib
 import json
+import shutil
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import adzuki_gs_panel_data as gs_panel
@@ -440,3 +442,168 @@ def test_matrix_shape_cannot_overrun_allocation(tmp_path):
         handle.write("Chr1:300:A:G\t0\t0\t0\n")
     with pytest.raises(ValueError, match="shape"):
         gs_panel.load_gs_panel(tmp_path, verify_file_checksums=False)
+
+
+MASKED_FIXTURE = Path(__file__).parent / "fixtures" / "gs_panel_producer_v3" / "masked"
+MASKED_MANIFEST = "masked" + gs_panel.MANIFEST_SUFFIX
+
+
+def _copy_masked_panel(tmp_path, manifest_change=None):
+    panel_dir = tmp_path / "panel"
+    shutil.copytree(MASKED_FIXTURE, panel_dir)
+    if manifest_change is not None:
+        path = panel_dir / MASKED_MANIFEST
+        manifest = json.loads(path.read_text())
+        manifest_change(manifest)
+        path.write_text(json.dumps(manifest))
+    return panel_dir
+
+
+def test_real_producer_quality_masked_output():
+    """Schema 3 from the producer's own DP/GQ mask (see the fixture README)."""
+    panel = gs_panel.load_gs_panel(MASKED_FIXTURE)
+    assert panel.manifest["schema_version"] == 3
+    assert len(panel.manifest["containers"]) == 10
+    np.testing.assert_equal(
+        panel.genotypes,
+        np.array([[-1, np.nan, 0], [np.nan, np.nan, np.nan], [1, -1, -1]]),
+    )
+    missingness = panel.missingness
+    assert missingness.total_cells == 9
+    assert missingness.missing_cells == 4
+    # NA's three calls failed DP, GQ, or both; 001 at Chr1:200 was ./. in the VCF.
+    assert missingness.quality_masked_cells == 3
+    assert missingness.other_missing_cells == 1
+    assert missingness.quality_masked_by_sample == (0, 3, 0)
+    assert missingness.quality_masked_by_variant == (1, 1, 1)
+    assert (
+        missingness.quality_mask_policy_hash
+        == (panel.manifest["genotype_quality_mask"]["policy_hash"])
+    )
+
+
+@pytest.mark.parametrize("cohort", ["producer", "empty"])
+def test_unmasked_panels_report_no_quality_masked_cells(cohort):
+    panel = gs_panel.load_gs_panel(
+        Path(__file__).parent / "fixtures" / "gs_panel_producer_v2" / cohort
+    )
+    assert panel.missingness.quality_masked_cells == 0
+    assert panel.missingness.quality_mask_policy_hash is None
+    assert panel.missingness.other_missing_cells == int(np.isnan(panel.genotypes).sum())
+
+
+def _drop_block(manifest):
+    del manifest["genotype_quality_mask"]
+
+
+def _extra_block_key(manifest):
+    manifest["genotype_quality_mask"]["note"] = "x"
+
+
+def _disabled_block(manifest):
+    manifest["genotype_quality_mask"]["enabled"] = False
+
+
+def _nan_flag_false(manifest):
+    manifest["genotype_quality_mask"]["matrix_nan_includes_quality_masked_calls"] = (
+        False
+    )
+
+
+def _edited_policy(manifest):
+    manifest["genotype_quality_mask"]["policy"]["min_dp"] = 6
+
+
+def _no_thresholds(manifest):
+    block = manifest["genotype_quality_mask"]
+    block["policy"].update(min_dp=None, min_gq=None)
+    block["policy_hash"] = gs_panel.canonical_json_hash(block["policy"])
+
+
+def _unknown_policy_schema(manifest):
+    block = manifest["genotype_quality_mask"]
+    block["policy"]["schema"] = "gs_genotype_quality_policy_v2"
+    block["policy_hash"] = gs_panel.canonical_json_hash(block["policy"])
+
+
+def _unrecorded_masked_vcf(manifest):
+    del manifest["checksums"][manifest["genotype_quality_mask"]["quality_masked_vcf"]]
+
+
+def _v2_with_block(manifest):
+    manifest["schema_version"] = 2
+
+
+@pytest.mark.parametrize(
+    "change,match",
+    [
+        (_drop_block, "requires the 'genotype_quality_mask' block"),
+        (_extra_block_key, "unexpected 'genotype_quality_mask' keys"),
+        (_disabled_block, "enabled' must be true"),
+        (_nan_flag_false, "matrix_nan_includes_quality_masked_calls"),
+        (_edited_policy, "policy_hash does not match"),
+        (_no_thresholds, "at least one must be set"),
+        (_unknown_policy_schema, "unsupported genotype quality policy"),
+        (_unrecorded_masked_vcf, "quality_masked_vcf"),
+        (_v2_with_block, "defined only for manifest schema_version 3"),
+    ],
+)
+def test_quality_mask_block_is_required_exactly_for_schema_3(tmp_path, change, match):
+    panel_dir = _copy_masked_panel(tmp_path, change)
+    with pytest.raises(ValueError, match=match):
+        gs_panel.load_gs_panel(panel_dir)
+
+
+SAMPLE_META = gs_panel.SAMPLE_METADATA_SUFFIX
+VARIANT_META = gs_panel.VARIANT_METADATA_SUFFIX
+MASKED_COLUMN = gs_panel.QUALITY_MASKED_COLUMN
+
+
+@pytest.mark.parametrize(
+    "suffix,column,row,value,match",
+    [
+        (VARIANT_META, MASKED_COLUMN, None, None, "missing the 'quality_masked"),
+        (SAMPLE_META, MASKED_COLUMN, 0, "2", "exceeds the matrix's nan cells"),
+        (SAMPLE_META, MASKED_COLUMN, 1, "2", "totals differ between sample"),
+        (VARIANT_META, MASKED_COLUMN, 0, "-1", "non-negative decimal integers"),
+        (VARIANT_META, "missing_genotype_count", 0, "0", "does not match the matrix"),
+    ],
+)
+def test_quality_masked_counts_are_reconciled_with_the_matrix(
+    tmp_path, suffix, column, row, value, match
+):
+    panel_dir = _copy_masked_panel(tmp_path)
+    path = panel_dir / f"masked{suffix}"
+    frame = pd.read_table(path, dtype=str, keep_default_na=False)
+    if row is None:
+        frame = frame.drop(columns=column)
+    else:
+        frame.loc[row, column] = value
+    frame.to_csv(path, sep="\t", index=False)
+    with pytest.raises(ValueError, match=match):
+        gs_panel.load_gs_panel(panel_dir, verify_file_checksums=False)
+
+
+def test_unmasked_schema_rejects_a_quality_masked_column(tmp_path):
+    rows = [
+        {
+            "sample_id": sample,
+            "sample_index": index,
+            gs_panel.QUALITY_MASKED_COLUMN: 0,
+        }
+        for index, sample in enumerate(SAMPLES)
+    ]
+    _write_panel(
+        tmp_path, sample_metadata_rows=rows, manifest_overrides={"schema_version": 2}
+    )
+    with pytest.raises(ValueError, match="only manifest schema_version 3"):
+        gs_panel.load_gs_panel(tmp_path)
+
+
+def test_nan_counts_are_identical_in_small_blocks():
+    rng = np.random.default_rng(47)
+    matrix = rng.integers(-1, 2, (7, 5)).astype(np.float64)
+    matrix[rng.random(matrix.shape) < 0.3] = np.nan
+    by_sample, by_variant = gs_panel._count_nan(matrix, block_bytes=5)
+    np.testing.assert_array_equal(by_sample, np.isnan(matrix).sum(axis=1))
+    np.testing.assert_array_equal(by_variant, np.isnan(matrix).sum(axis=0))

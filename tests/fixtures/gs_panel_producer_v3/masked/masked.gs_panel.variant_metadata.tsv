@@ -1,0 +1,4 @@
+cohort_id	variant_index	variant_key	chrom	pos	ref	alt	qual	missing_genotype_count	missing_genotype_rate	quality_masked_genotype_count
+masked	0	Chr1:100:A:T	Chr1	100	A	T	100	1	0.333333	1
+masked	1	Chr1:200:G:C	Chr1	200	G	C	100	2	0.666667	1
+masked	2	Chr1:300:C:G	Chr1	300	C	G	100	1	0.333333	1
