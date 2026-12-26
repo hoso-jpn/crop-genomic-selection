@@ -5,7 +5,7 @@ NaN missing calls and opaque IDs. It allocates one C-contiguous sample-by-marker
 array and parses marker rows directly into its columns. It does no imputation,
 MAF filtering or feature selection.
 
-Producer schema v1/v2 currently has no shape field. Before reading matrix bytes
+Producer schema v1/v2/v3 currently has no shape field. Before reading matrix bytes
 (including the checksum pass), the loader checks metadata file sizes and counts
 metadata rows in a streaming pass. An optional `matrix_shape: [markers, samples]`
 is reconciled with those counts. Every actual matrix row, header and metadata ID
@@ -47,7 +47,9 @@ These three points vary sample and marker counts independently. They establish
 only small synthetic-load behavior, not performance extrapolations to 10M markers.
 
 Validation covers budget refusal before gzip/checksums, shape overrun, damaged
-gzip and fresh retry, checksum errors, v1/v2, empty panels, ID/order preservation,
+gzip and fresh retry, checksum errors, v1/v2/v3, empty panels, ID/order preservation,
 float64/NaN and owning contiguous output. No caller files are written by loading.
+The per-sample/per-variant `nan` counts behind `panel.missingness` are taken in
+sample-row blocks of at most 8 MiB of boolean mask, not a full-matrix mask.
 
 Reference: [NumPy memmap](https://numpy.org/doc/stable/reference/generated/numpy.memmap.html).
