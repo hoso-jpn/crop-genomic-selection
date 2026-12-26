@@ -14,7 +14,7 @@ WORKDIR /workspace
 
 # 依存関係の定義だけを先にCOPYし、ソース変更時もこのレイヤーをキャッシュさせる
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --extra gblup --dev --no-cache
+RUN uv sync --frozen --extra gblup --extra resnet --dev --no-cache
 
 # 検証済みソースコードとテストを含むリポジトリ全体をイメージへ配置する
 # （.dockerignoreにより実データ・.venv・キャッシュ等は除外される）

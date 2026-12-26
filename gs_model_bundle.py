@@ -18,8 +18,18 @@ import adzuki_gs_panel_data as gs_panel
 import controlled_qc
 import gblup_baseline as gblup
 import gs_dataset
-import gs_evaluate
 import run_manifest
+
+# gs_evaluate (and through it torch/ResNet) is imported only by fit_final,
+# which consumes a held-out evaluation of both models. Loading a bundle and
+# predicting stay importable with the `gblup` extra alone.
+
+
+def _write_new_json(path, payload):
+    """Same bytes as ``gs_evaluate.write_json``; never overwrites."""
+    with Path(path).open("x", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2, allow_nan=False)
+        handle.write("\n")
 
 
 @dataclass(frozen=True)
@@ -153,6 +163,8 @@ def fit_final(
         )
     evidence_hashes = {p.name: run_manifest.sha256_file(p) for p in evidence_paths}
     plan = json.loads(evidence_paths[0].read_text())
+    import gs_evaluate  # needs the `resnet` extra; see the module note above
+
     config = gs_evaluate.validate_plan(dataset, plan)
     evaluation = json.loads(evidence_paths[1].read_text())
     artifact_hashes = {
@@ -267,7 +279,7 @@ def fit_final(
             "parameters.npz": run_manifest.sha256_file(temporary / "parameters.npz")
         }
         metadata["bundle_hash"] = run_manifest.canonical_json_hash(metadata)
-        gs_evaluate.write_json(temporary / "bundle.json", metadata)
+        _write_new_json(temporary / "bundle.json", metadata)
         # Serialization validation happens before publication.
         loaded = load_bundle(temporary)
         np.testing.assert_allclose(
@@ -520,7 +532,7 @@ def write_predictions(result, output):
                 path.name: run_manifest.sha256_file(path) for path in staged[:2]
             },
         }
-        gs_evaluate.write_json(staged[2], payload)
+        _write_new_json(staged[2], payload)
         published = []
         try:
             for source, destination in zip(staged, targets, strict=True):

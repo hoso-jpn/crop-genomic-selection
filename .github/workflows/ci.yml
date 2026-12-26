@@ -33,20 +33,20 @@ jobs:
         run: uv python install
 
       - name: Synchronize dependencies
-        run: uv sync --frozen --extra gblup --dev
+        run: uv sync --frozen --extra gblup --extra resnet --dev
 
       # 対象は管理対象のPythonコード全体（除外は pyproject.toml の
       # [tool.ruff] extend-exclude）。新しいモジュールを追加しても、
       # ここへ書き足さずに検査される。
       - name: Check formatting
-        run: uv run --frozen --extra gblup ruff format --check .
+        run: uv run --frozen --extra gblup --extra resnet ruff format --check .
 
       - name: Run Ruff
-        run: uv run --frozen --extra gblup ruff check .
+        run: uv run --frozen --extra gblup --extra resnet ruff check .
 
       - name: Run unit tests
         run: >
-          uv run --frozen --extra gblup
+          uv run --frozen --extra gblup --extra resnet
           pytest -q --ignore=tests/test_cpu_smoke.py
 
       - name: Run CPU smoke test
@@ -54,8 +54,51 @@ jobs:
           OMP_NUM_THREADS: "1"
           MKL_NUM_THREADS: "1"
         run: >
-          uv run --frozen --extra gblup
+          uv run --frozen --extra gblup --extra resnet
           pytest -q tests/test_cpu_smoke.py
+
+  # GBLUPだけを使う軽量インストール（#48）: torch・torch-geometric・wandb を
+  # 入れずに、GBLUPのLOFO評価と model bundle の予測が動くことを確認する。
+  gblup-only:
+    name: GBLUP-only install (no torch / W&B)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install
+
+      - name: Synchronize GBLUP-only dependencies
+        run: uv sync --frozen --extra gblup --dev
+
+      - name: Verify torch, torch-geometric and wandb are not installed
+        run: >
+          uv run --frozen --extra gblup python -c
+          "import importlib.util, sys;
+          found = [m for m in ('torch', 'torch_geometric', 'wandb')
+          if importlib.util.find_spec(m) is not None];
+          sys.exit(f'unexpectedly installed: {found}' if found else 0)"
+
+      - name: Run GBLUP and panel tests
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: >
+          uv run --frozen --extra gblup
+          pytest -q
+          tests/test_gblup_only_install.py
+          tests/test_gblup_baseline.py
+          tests/test_adzuki_gs_panel_data.py
+          tests/test_soynam_data.py
 
   docker-smoke:
     name: Docker Compose build and smoke (verified path only)

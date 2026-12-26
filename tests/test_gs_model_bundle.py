@@ -2,6 +2,7 @@ import json
 import socket
 
 import numpy as np
+import pandas as pd
 import pytest
 from test_adzuki_gs_panel_data import _write_panel
 from test_gs_dataset import individual_dataset as individual_dataset
@@ -414,3 +415,36 @@ def test_publication_does_not_overwrite_or_leave_partial_files(
         bundles.write_predictions(result, output)
     assert not output.exists()
     assert not output.with_suffix(".csv.metadata.json").exists()
+
+
+def test_predict_cli_runs_without_torch_wandb_or_network(fitted, tmp_path):
+    """Fitting needs the ResNet evaluation; prediction needs only `--extra gblup`."""
+    from test_gblup_only_install import _run_isolated
+
+    panel = new_panel(fitted)
+    context_path = tmp_path / "context.json"
+    context_path.write_text(json.dumps(context()))
+    output = tmp_path / "isolated" / "predictions.csv"
+    result = _run_isolated(
+        """
+        sys.argv = ["gs_model_bundle.py", *sys.argv[1:]]
+        runpy.run_path("gs_model_bundle.py", run_name="__main__")
+        """,
+        "predict",
+        "--bundle",
+        str(fitted[2]),
+        "--panel-dir",
+        str(panel),
+        "--context",
+        str(context_path),
+        "--output",
+        str(output),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = bundles.predict(fitted[2], panel, context=context())
+    written = pd.read_csv(output, keep_default_na=False, dtype={"sample_id": str})
+    assert written.sample_id.tolist() == expected.sample_id.tolist()
+    np.testing.assert_allclose(
+        pd.to_numeric(written.prediction.replace("", np.nan)),
+        expected.prediction.to_numpy(dtype=float),
+    )

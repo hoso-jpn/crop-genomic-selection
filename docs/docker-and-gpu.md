@@ -4,7 +4,7 @@ CPU既定イメージ、Compose serviceの系統、CUDA環境の使い方です�
 
 ## Docker / Docker Compose
 
-`Dockerfile`（CPU既定イメージ）は`pyproject.toml`・`uv.lock`に基づき、`uv sync --frozen --extra gblup --dev`でイメージを構築します。GPU用の`Dockerfile.cuda`は`cuda/`配下の別lockを使う独立したイメージです（[GPU実行環境](#gpu実行環境)）。R・`rpy2`・`sommer`および`requirements.txt`には依存しません（`rpy2` optional extraは廃止しました。canonical dataset生成でRを使う場合も、隔離環境のRscriptを外部プロセスとして呼び出すだけです）。ソースコードと`tests/`はイメージへ`COPY`されており、bind mountなしでコンテナ内に存在します。
+`Dockerfile`（CPU既定イメージ）は`pyproject.toml`・`uv.lock`に基づき、`uv sync --frozen --extra gblup --extra resnet --dev`でイメージを構築します（W&Bの`wandb` extraは含めません）。GPU用の`Dockerfile.cuda`は`cuda/`配下の別lockを使う独立したイメージです（[GPU実行環境](#gpu実行環境)）。R・`rpy2`・`sommer`および`requirements.txt`には依存しません（`rpy2` optional extraは廃止しました。canonical dataset生成でRを使う場合も、隔離環境のRscriptを外部プロセスとして呼び出すだけです）。ソースコードと`tests/`はイメージへ`COPY`されており、bind mountなしでコンテナ内に存在します。
 
 `docker-compose.yml`のサービスは次の3系統に分かれます。
 
