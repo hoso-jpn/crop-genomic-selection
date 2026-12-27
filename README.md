@@ -27,7 +27,7 @@
 
 ## Quick start
 
-必要要件: Python `3.11.x`、[uv](https://docs.astral.sh/uv/)（CI検証バージョン: `0.12.3`）。
+必要要件: Python `3.12.x`、[uv](https://docs.astral.sh/uv/)（CI検証バージョン: `0.12.3`）。
 
 ```bash
 git clone https://github.com/hoso-jpn/crop-genomic-selection.git

@@ -4,7 +4,7 @@
 
 ## 必要環境とセットアップ
 
-- Python `3.11.x`
+- Python `3.12.x`
 - [uv](https://docs.astral.sh/uv/)（CI検証バージョン: `0.12.3`）
 - CPU実行を標準経路とするPyTorch `2.2.1`（GPU実行は`cuda/`の独立した固定環境を使用、[GPU実行環境](docker-and-gpu.md#gpu実行環境)参照）
 

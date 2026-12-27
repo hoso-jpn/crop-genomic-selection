@@ -1,7 +1,7 @@
 [project]
 name = "crop-genomic-selection"
 version = "0.1.0"
-requires-python = "==3.11.*"
+requires-python = "==3.12.*"
 # Base dependencies are only what every verified path needs. GBLUP evaluation
 # and offline prediction install with `--extra gblup` alone; ResNet (and the
 # legacy GNN, whose model module imports torch-geometric) needs `--extra resnet`,
@@ -46,7 +46,7 @@ pythonpath = ["."]
 # 対象は管理対象のPythonコード全体。data/・実行ログ・生成物・仮想環境は
 # 元々.pyを含まないが、誤って対象へ入らないよう明示的に除外する。
 line-length = 88
-target-version = "py311"
+target-version = "py312"
 extend-exclude = [
     "data",
     "processed_data",
@@ -63,7 +63,7 @@ extend-exclude = [
 #   E4/E7/E9・F: pycodestyle(import/statement/構文)とpyflakes
 #   W: 末尾空白・改行
 #   I: import順
-#   UP: 現行のPython 3.11に合わせた書き方
+#   UP: 現行のPython 3.12に合わせた書き方
 #   B・SIM・C4・ISC・RUF: よくある不具合とわかりにくい書き方
 # E501（行長）はformatterが整形しない日本語コメント・文字列を大量に
 # 巻き込むため採用しない。行長はformatter側のline-lengthで担保する。

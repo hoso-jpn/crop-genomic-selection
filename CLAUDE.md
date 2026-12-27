@@ -6,7 +6,7 @@ crop-genomic-selection: 二倍体作物のgenomic selection（GS）の実施可�
 
 ## 変更後に実行する（CIと同一、`.github/workflows/ci.yml`）
 
-Python 3.11（`.python-version`）、uv（CIは0.12.3）。依存は `uv.lock` を正とし `--frozen` で使う。
+Python 3.12（`.python-version`）、uv（CIは0.12.3）。依存は `uv.lock` を正とし `--frozen` で使う。
 
 ```bash
 uv sync --frozen --extra gblup --extra resnet --dev

@@ -20,8 +20,9 @@
 #    （PyTorch 2.7 リリースノート: "support for the NVIDIA Blackwell GPU
 #    architecture and pre-built wheels for CUDA 12.8"）。CPU側と同じ 2.2.1 は
 #    sm_120 を含まないため、そのままGPUへ流用しない。
-# 2. Python: 本リポジトリのピン留めである 3.11 の wheel（cp311）が cu130
-#    index に存在することを確認済み。
+# 2. Python: 選定時（2026-08-31）はピン留めが 3.11 で、cp311 wheel が cu130
+#    index に存在することを確認した。ピン留めを姉妹リポジトリとそろえて 3.12 へ
+#    移したため、cp312 wheel の解決は `uv lock --project cuda` で確認する。
 # 3. 依存整合性: numpy / pandas / scikit-learn / scipy をルートと同一の
 #    ピン留めにしたまま解決できることを uv で確認（77 packages）。
 # 4. 実証: この組合せを実際に導入し、wheel の arch flags に sm_120 が
@@ -59,7 +60,7 @@
 [project]
 name = "crop-genomic-selection-cuda"
 version = "0.1.0"
-requires-python = "==3.11.*"
+requires-python = "==3.12.*"
 dependencies = [
     "numpy==1.26.4",
     "pandas==3.0.3",

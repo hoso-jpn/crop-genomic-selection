@@ -11,7 +11,7 @@
 #       対象ホストの 595.84 はこれを満たす）
 #
 # CUDA runtime / cuDNN は cuda/uv.lock で固定した nvidia-* wheel が提供する
-# ため、ベースイメージはCPU版と同じ python:3.11-slim を使う（数値計算まわりの
+# ため、ベースイメージはCPU版と同じ python:3.12-slim を使う（数値計算まわりの
 # 依存差を減らし、CPU実行との比較条件を揃えるため）。ホスト側には上記以上の
 # NVIDIA driver と NVIDIA Container Toolkit が必要。
 #
@@ -25,7 +25,7 @@
 # nvidia-* wheel が提供）とは別物である。
 #
 # 実機での動作確認状況は docs/gpu-verification.md を参照。
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
