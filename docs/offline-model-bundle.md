@@ -2,7 +2,7 @@
 
 This path separates **held-out evaluation** from **fit-final** and new-individual
 prediction. Initial support is GBLUP only; no ResNet weights are exported.
-Bundles are research artifacts pending a validated pilot/application scope.
+Bundles are research artifacts pending a validated application scope.
 Neither a successful fit nor a model file establishes GS feasibility.
 
 ## 1. Evaluate and declare use scope
@@ -43,16 +43,16 @@ estimated from a prediction batch. An illustrative **synthetic-only** policy is:
 ```json
 {
   "min_retained_marker_call_rate": 0.9,
-  "basis": "Synthetic demonstration; select a customer threshold in the pilot",
+  "basis": "Synthetic demonstration; choose a threshold by validation on the target population",
   "evidence_references": []
 }
 ```
 
-This is not a recommended commercial cutoff. The inclusive threshold is in
+This is not a recommended production cutoff. The inclusive threshold is in
 `(0, 1]` and counts only this model's retained markers. Evidence references record
 the operator's basis; they are not approval verification. If omitted, the
 conservative research fallback requires **all retained markers** (`1.0`); it is
-not pilot validated. Zero observed retained markers always means withholding,
+not validated on real data. Zero observed retained markers always means withholding,
 including samples with calls only at filtered markers.
 
 The evaluation split, metadata, predictions, feasibility report and preprocessing
@@ -143,7 +143,7 @@ The CSV adds `prediction_status` (`available` / `withheld`), `reason_codes`,
 are empty/NaN and must be excluded from selection ranking. Reasons distinguish
 zero observed markers, call rate below the fixed minimum, unavailable legacy QC,
 and rejected model status. Availability means a point prediction passed this QC,
-not permission for customer deployment.
+not approval for operational use.
 
 The command also publishes `OUTPUT.csv.withheld.csv` for re-genotyping/review and
 `OUTPUT.csv.metadata.json` as a final checksum-bound receipt. A delivery is complete
@@ -158,7 +158,7 @@ unverified conditions (in the model card), and point-prediction-only limitations
 authority: an optional historical `review_reference` is carried through as text,
 not verified acceptance. New fits remain `research_only`; conditional or rejected
 states in a valid bundle are retained, and rejected models yield no predictions.
-Customer acceptance remains in the readiness review/validation workflow.
+Acceptance for operational use requires separate validation outside this tool.
 
 Schema v1 bundles remain readable, but do not contain an adopted sample-QC
 policy: all their predictions are withheld with `legacy_qc_policy_unavailable`.

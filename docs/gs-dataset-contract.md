@@ -173,7 +173,7 @@ new environments, individual prediction intervals or future genetic gain.
 
 Reports return `no-go` for insufficient evaluable/group evidence and otherwise
 `conditional` pending independent trials and expert review. They never auto-assert
-Go, real adzuki performance or yield improvement. Go requires a separate pilot
+Go, real adzuki performance or yield improvement. Go requires a separate validation trial
 with prespecified acceptance criteria, available individual data and a confirmed
 application population. Review before each season/generation/population change;
 collect independent target-year/environment observations as the next trial.
@@ -252,6 +252,6 @@ Fit-final binds the two new evaluation artifacts and carries the same processing
 contract into the model bundle. Offline prediction requires a `target_trial`
 context matching the declared year/site and carries the target into output and
 receipt. It still predicts by genotype sample ID; it does not infer new line IDs
-or merge a new assay's samples. New years/sites and customer deployment require
+or merge a new assay's samples. New years/sites and use on external data require
 separate validation. All fixtures here are synthetic; real adzuki performance
-and customer-cohort validity remain unverified.
+and validity for external cohorts remain unverified.
