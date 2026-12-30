@@ -106,10 +106,10 @@ def validate_prediction_qc(policy):
 
 
 def default_prediction_qc():
-    """Conservative research fallback, explicitly not a validated customer threshold."""
+    """Conservative research fallback, explicitly not a validated production threshold."""
     return {
         "min_retained_marker_call_rate": 1.0,
-        "basis": "research_default_complete_retained_markers; not pilot validated",
+        "basis": "research_default_complete_retained_markers; not validated on real data",
         "evidence_references": [],
     }
 
@@ -338,9 +338,7 @@ def load_bundle(path: Path, *, max_bytes=512 * 1024**2) -> GblupBundle:
         "conditional",
         "rejected",
     ):
-        raise ValueError(
-            "unsupported model status; this path cannot authorize customer release"
-        )
+        raise ValueError("unsupported model status; this path cannot authorize release")
     marker_ids = metadata.get("marker_ids")
     if (
         not isinstance(marker_ids, list)

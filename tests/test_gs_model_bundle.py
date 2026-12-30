@@ -44,7 +44,7 @@ def fitted(individual_dataset):
         scope=scope,
         prediction_qc={
             "min_retained_marker_call_rate": 0.5,
-            "basis": "synthetic test policy, not customer validated",
+            "basis": "synthetic test policy, not validated on real data",
             "evidence_references": [],
         },
     )
