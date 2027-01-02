@@ -289,7 +289,7 @@ tarball読み込み、R builder実行、intermediates解析、genotype/phenotype
 | PyG / numpy / pandas / scikit-learn / scipy | 2.7.0 / 1.26.4 / 3.0.3 / 1.8.0 / 1.17.1 |
 | Python | 3.11.16 |
 | GPU / compute capability / driver | NVIDIA GeForce RTX 5090 / 12.0 / 595.84 |
-| host OS / kernel / Docker | Ubuntu 24.04.5 LTS / 6.8.0-139-generic / 29.8.0 |
+| host OS / kernel / Docker | Ubuntu 24.04.5 LTS / （非公開） / 29.8.0 |
 
 実行コマンドは[comparison-experiment.md](../comparison-experiment.md)のplan/run/reportに従い、`--experiment-dir`を新規ディレクトリにしたうえで、`GIT_COMMIT_SHA`と`WANDB_MODE=disabled`を渡します。W&Bは全runで無効です。
 

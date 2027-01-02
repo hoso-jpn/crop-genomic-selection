@@ -5,14 +5,14 @@
 # 既定のCPU経路の再現性が変わるため、CUDA版は本ディレクトリの
 # pyproject.toml / uv.lock で別に固定する。
 #
-# ── 選定根拠（対象GPU: seedcore-01 の NVIDIA GeForce RTX 5090）───────
+# ── 選定根拠（対象GPU: 検証用ホストの NVIDIA GeForce RTX 5090）───────
 # 実測（2026-08-31、読み取りのみ）:
 #   GPU compute capability 12.0 / driver 595.84
 #   nvidia-smi の "CUDA Version: 13.2" は、そのdriverが対応する最大の
 #   CUDA版を示す表示であり、ホストにCUDA toolkitが導入されていることや、
 #   使用されるCUDA runtimeの版を意味しない。実際のCUDA runtimeは
 #   cuda/uv.lock が固定する nvidia-* wheel が提供する（torch.version.cuda）。
-#   OS Ubuntu 24.04.4 LTS, kernel 6.8.0-136-generic
+#   OS Ubuntu 24.04.4 LTS
 #   NVIDIA Container Toolkit 1.20.0-1, Docker 29.7.2（nvidia runtime登録済み）
 #
 # 1. GPU architecture: RTX 5090 の compute capability は 12.0（NVIDIA
