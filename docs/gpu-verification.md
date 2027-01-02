@@ -4,7 +4,7 @@ Issue #13で整備したCUDA実行環境の状態を記録します。**実機�
 
 ## 0. 現在の状態（2026-09-15時点、GPU実機検証後）
 
-2026-09-15に対象GPUホスト（seedcore-01）でCUDAイメージのbuildとsynthetic GPU smokeを実行し、成功しました。実測値・コマンド・結果は§7に記録しています。§1〜§6の2026-08-31時点の記録は、当時の状態を示す履歴として変更せずに残しています。
+2026-09-15に対象GPUホストでCUDAイメージのbuildとsynthetic GPU smokeを実行し、成功しました。実測値・コマンド・結果は§7に記録しています。§1〜§6の2026-08-31時点の記録は、当時の状態を示す履歴として変更せずに残しています。
 
 | 項目 | 状態（2026-09-15） | 2026-08-31からの変化 |
 |---|---|---|
@@ -39,7 +39,7 @@ CI（GitHub Actions）にGPU runnerはありません。§7の成功はGPUホス
 
 CI（GitHub Actions）にGPU runnerはありません。CIの成功はCPU経路の確認であり、GPU経路の確認ではありません。
 
-## 2. 対象GPUホストの実測値（seedcore-01、2026-08-31、読み取りのみ）
+## 2. 対象GPUホストの実測値（2026-08-31、読み取りのみ）
 
 > 2026-08-31時点の履歴です。2026-09-15の再計測値と記録上の差分は§7.1・§7.2を参照してください（現在のcontainerdの実効rootは`/data/containerd`、`/`の空きは130Gです）。本節の「実機実行の前に解決が必要な点」は2026-09-15時点では解消しています。
 
@@ -47,7 +47,7 @@ CI（GitHub Actions）にGPU runnerはありません。CIの成功はCPU経路�
 
 | 項目 | 実測値 |
 |---|---|
-| OS | Ubuntu 24.04.4 LTS（kernel 6.8.0-136-generic） |
+| OS | Ubuntu 24.04.4 LTS |
 | GPU | NVIDIA GeForce RTX 5090（1基） |
 | compute capability | 12.0（sm_120） |
 | NVIDIA driver | 595.84 |
@@ -114,7 +114,7 @@ sudo du -xh --max-depth=1 /var/lib | sort -h | tail
 
 ### 別作業（containerd移設）との関係
 
-containerdの保存先を空きのある`/data`へ移す作業は、**このIssue／PRの範囲外で、別に進行しています**（ホスト上に `~/seedcore-containerd-copy.sh`、18,614 bytes、更新 2026-08-31 09:41 が存在）。本記録の時点で読み取り確認できた状態は次のとおりです。
+containerdの保存先を空きのある`/data`へ移す作業は、**このIssue／PRの範囲外で、別に進行しています**（ホスト上に `~/[redacted]-containerd-copy.sh`、18,614 bytes、更新 2026-08-31 09:41 が存在）。本記録の時点で読み取り確認できた状態は次のとおりです。
 
 | 確認項目（2026-08-31、読み取りのみ） | 結果 |
 |---|---|
@@ -248,7 +248,7 @@ GPRH_ENVIRONMENT=cuda-13.0-torch-2.12.1 \
 - GPU実行時の数値はCPU実行と完全一致しません（cuDNNのアルゴリズム選択・非決定的なreduction）。#6の比較では、同一splitと同一の評価尺度を使ったうえで、この差を制約として明記してください。
 - 既定のCPUイメージ（torch 2.2.1）とCUDA環境（torch 2.12.1）ではtorchが異なります。CPU/GPU比較を行う場合は§3のトレードオフに従い、同一イメージでの実行を使うか、差を明記してください。
 
-## 7. GPU実機検証（seedcore-01、2026-09-15）
+## 7. GPU実機検証（2026-09-15）
 
 作業端末（a5-pro、NVIDIA GPUなし）からSSHで対象GPUホストへ接続し、ホスト上で実行しました。事前計測は読み取りのみです。削除・prune・containerd移設・Docker設定変更・サービス停止・driver更新は行っていません。GPU上の既存プロセスは停止していません（計測時点でcompute processは存在せず、§7.1）。使用したのはsyntheticデータのみで、実データ・非公開データは使っていません。
 
@@ -256,8 +256,8 @@ GPRH_ENVIRONMENT=cuda-13.0-torch-2.12.1 \
 
 | 項目 | 実測値（2026-09-15） | 2026-08-31（§2） |
 |---|---|---|
-| hostname | `seedcore-01` | seedcore-01 |
-| OS / kernel | Ubuntu 24.04.5 LTS / `6.8.0-139-generic` | 24.04.4 LTS / 6.8.0-136-generic |
+| hostname | （非公開） | （非公開） |
+| OS / kernel | Ubuntu 24.04.5 LTS / （非公開） | 24.04.4 LTS / （非公開） |
 | GPU / compute capability | NVIDIA GeForce RTX 5090（1基）/ 12.0 | 同じ |
 | NVIDIA driver / `nvidia-smi`のCUDA表示 | 595.84 / 13.2 | 同じ |
 | VRAM（`nvidia-smi --query-gpu`） | 32,607 MiB 中 **80 MiB 使用・32,026 MiB 空き**、GPU使用率 0% | 6,579 MiB 使用・25,527 MiB 空き、4% |
@@ -270,7 +270,7 @@ GPRH_ENVIRONMENT=cuda-13.0-torch-2.12.1 \
 | containerdの起動引数 | `/usr/bin/containerd`（`--root`指定なし）、プロセス開始 2026-09-12 09:29:44（ホスト時刻） | `--root`指定なし |
 | `/etc/containerd/config.toml` | 1行目に`root = "/data/containerd"`あり（ファイルのmtimeは2026-06-19 19:57:29 +0900と表示） | 当時の記録では`root` / `state`の指定行なし。現行ファイルのmtimeと整合しないため、当時の確認が不完全だった可能性あり |
 | `containerd config dump` | `root = '/data/containerd'`、`state = '/run/containerd'` | 未取得 |
-| containerdのsystemd drop-in | `/etc/systemd/system/containerd.service.d/90-seedcore-data-mount.conf`が存在（内容は権限不足で**未確認**） | 未記録 |
+| containerdのsystemd drop-in | `/etc/systemd/system/containerd.service.d/90-[redacted]-data-mount.conf`が存在（内容は権限不足で**未確認**） | 未記録 |
 | containerdの実効root | **`/data/containerd`**（`/dev/nvme1n1p1`、`/data`にマウント）。`/var/lib/containerd`は存在しない | 既定の`/var/lib/containerd`（`/`）と判断 |
 | `docker` / `containerd`サービス | active / active | active / active |
 | ホストのPython / uv / git | 3.12.3 / uvなし / 2.43.0 | 3.12.3 / uvなし / 未記録 |
@@ -392,5 +392,5 @@ build結果:
 - GPUと互換性の無いビルド（例: sm_120非対応のtorch）での実機の失敗挙動: 未実施。
 - GPU不在時の明確な失敗: CPU環境でのみ確認（§1）。GPUホストでは対象テストがskipのため再確認していません。
 - ホスト上の非Docker経路（`uv sync --project cuda`）: 未実施（ホストにuv未導入）。
-- containerd drop-in（`90-seedcore-data-mount.conf`）の内容: 権限不足で未確認。
+- containerd drop-in（`90-[redacted]-data-mount.conf`）の内容: 権限不足で未確認。
 - 実データのGPU本実験・精度・計算コスト比較: 未実施（#6、本Issueの対象外）。
